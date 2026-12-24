@@ -1,0 +1,19 @@
+{
+    "plugins": [
+        "prettier-plugin-css-order",
+        "prettier-plugin-organize-imports",
+        "prettier-plugin-tailwindcss"
+    ],
+    "printWidth": 100,
+    "useTabs": false,
+    "tabWidth": 4,
+    "semi": true,
+    "singleQuote": false,
+    "trailingComma": "none",
+    "bracketSpacing": true,
+    "bracketSameLine": true,
+    "arrowParens": "always",
+    "endOfLine": "lf",
+    "cssDeclarationSorter": "concentric-css",
+    "tailwindAttributes": ["class"]
+}
