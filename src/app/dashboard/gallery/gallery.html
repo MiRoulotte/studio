@@ -143,158 +143,163 @@
         title="Galería vacía"
         description="Sube imágenes, vídeos, audios o documentos para usarlos en tus viajes y etapas." />
     } @else {
-    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div>
-            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                @for (item of items(); track item.id) {
-                <button
-                    type="button"
-                    (click)="selectItem(item)"
-                    class="group bg-muted relative flex aspect-square cursor-pointer flex-col overflow-hidden border-2 text-left transition-colors"
-                    [class.border-accent]="selected()?.id === item.id"
-                    [class.border-transparent]="selected()?.id !== item.id">
-                    @if (item.type === "image") {
-                    <img
-                        [src]="item.url"
-                        [alt]="item.alt || 'Imagen'"
-                        loading="lazy"
-                        class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
-                    } @else {
-                    <div class="flex h-full w-full flex-col items-center justify-center gap-2 p-3">
-                        <i
-                            class="icon text-muted-foreground-variant text-4xl"
-                            [class]="typeIcon(item.type)"></i>
-                        <span class="text-label text-muted-foreground-variant">
-                            {{ typeLabel(item.type) }}
-                        </span>
-                    </div>
-                    } @if (selected()?.id === item.id) {
-                    <span
-                        class="bg-accent text-accent-foreground absolute top-2 right-2 inline-flex h-6 w-6 items-center justify-center">
-                        <i class="icon-alt ibm-checkmark text-current"></i>
+    <div>
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            @for (item of items(); track item.id) {
+            <button
+                type="button"
+                (click)="selectItem(item)"
+                class="group bg-muted relative flex aspect-square cursor-pointer flex-col overflow-hidden border-2 text-left transition-colors"
+                [class.border-accent]="selected()?.id === item.id"
+                [class.border-transparent]="selected()?.id !== item.id">
+                @if (item.type === "image") {
+                <img
+                    [src]="item.url"
+                    [alt]="item.alt || 'Imagen'"
+                    loading="lazy"
+                    class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                } @else {
+                <div class="flex h-full w-full flex-col items-center justify-center gap-2 p-3">
+                    <i
+                        class="icon text-muted-foreground-variant text-4xl"
+                        [class]="typeIcon(item.type)"></i>
+                    <span class="text-label text-muted-foreground-variant">
+                        {{ typeLabel(item.type) }}
                     </span>
-                    }
-                </button>
+                </div>
+                } @if (selected()?.id === item.id) {
+                <span
+                    class="bg-accent text-accent-foreground absolute top-2 right-2 inline-flex h-6 w-6 items-center justify-center">
+                    <i class="icon-alt ibm-checkmark text-current"></i>
+                </span>
                 }
-            </div>
-
-            <app-pagination
-                [page]="page()"
-                [totalPages]="totalPages()"
-                [total]="total()"
-                (pageChange)="load($event)" />
+            </button>
+            }
         </div>
 
-        @if (selected(); as current) {
-        <aside class="bg-muted border-border flex h-fit flex-col gap-4 border p-(--space-view)">
-            <div class="flex items-center justify-between gap-2">
-                <h2 class="text-headline">Detalles</h2>
-                <button
-                    type="button"
-                    (click)="selected.set(null)"
-                    aria-label="Cerrar panel de detalles"
-                    class="text-muted-foreground-variant hover:text-foreground cursor-pointer">
-                    <i class="icon ibm-close text-current"></i>
-                </button>
-            </div>
-
-            <div class="bg-background overflow-hidden">
-                @if (current.type === "image") {
-                <img
-                    [src]="current.url"
-                    [alt]="current.alt || 'Vista previa'"
-                    class="aspect-video w-full object-contain" />
-                } @else if (current.type === "video") {
-                <video [src]="current.url" controls class="aspect-video w-full"></video>
-                } @else if (current.type === "audio") {
-                <audio [src]="current.url" controls class="w-full p-2"></audio>
-                } @else {
-                <div class="flex flex-col items-center gap-2 py-8">
-                    <i class="icon ibm-document text-4xl"></i>
-                    <a
-                        [href]="current.url"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="link text-sm">
-                        Abrir documento
-                    </a>
-                </div>
-                }
-            </div>
-
-            <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                <dt class="text-muted-foreground-variant">Tipo</dt>
-                <dd class="text-foreground">{{ typeLabel(current.type) }}</dd>
-                <dt class="text-muted-foreground-variant">MIME</dt>
-                <dd class="text-foreground truncate">{{ current.mimeType }}</dd>
-                <dt class="text-muted-foreground-variant">Tamaño</dt>
-                <dd class="text-foreground lining-nums tabular-nums">
-                    {{ formatSize(current.size) }}
-                </dd>
-                @if (current.width && current.height) {
-                <dt class="text-muted-foreground-variant">Dimensiones</dt>
-                <dd class="text-foreground lining-nums tabular-nums">
-                    {{ current.width }} × {{ current.height }} px
-                </dd>
-                }
-                <dt class="text-muted-foreground-variant">Subido</dt>
-                <dd class="text-foreground">{{ current.createdAt | date: "mediumDate" }}</dd>
-            </dl>
-
-            <button
-                type="button"
-                (click)="copyUrl(current.url)"
-                class="button button-outline-primary w-full">
-                <i class="ibm-copy"></i>
-                <span>Copiar URL</span>
-            </button>
-
-            <form
-                [formGroup]="metaForm"
-                (ngSubmit)="saveMetadata()"
-                class="border-border flex flex-col gap-3 border-t pt-4">
-                <label>
-                    Texto alternativo (alt)
-                    <input
-                        type="text"
-                        formControlName="alt"
-                        maxlength="300"
-                        placeholder="Describe la imagen"
-                        class="input bg-background" />
-                </label>
-                <label>
-                    Placeholder (opcional)
-                    <input
-                        type="text"
-                        formControlName="placeholder"
-                        maxlength="128"
-                        class="input bg-background" />
-                </label>
-                <button
-                    type="submit"
-                    [disabled]="saving() || metaForm.invalid"
-                    class="button button-fill-accent w-full">
-                    @if (saving()) {
-                    <span class="spinner-alt"></span>
-                    }
-                    <span>Guardar metadatos</span>
-                </button>
-            </form>
-
-            <button
-                type="button"
-                [disabled]="deleting()"
-                (click)="deleteSelected(current)"
-                class="button button-outline-destructive w-full">
-                @if (deleting()) {
-                <span class="spinner-alt"></span>
-                } @else {
-                <i class="ibm-trash-can"></i>
-                }
-                <span>Eliminar archivo</span>
-            </button>
-        </aside>
-        }
+        <app-pagination
+            [page]="page()"
+            [totalPages]="totalPages()"
+            [total]="total()"
+            (pageChange)="load($event)" />
     </div>
     }
 </div>
+
+<aside
+    aria-label="Detalles del archivo"
+    class="bg-muted fixed top-0 right-0 z-30 flex h-screen w-80 max-w-full flex-col transition-[clip-path] duration-300"
+    [class.clip-none]="selected() !== null"
+    [class.clip-left]="selected() === null">
+    @if (selected(); as current) {
+    <header
+        class="inline-flex h-(--space-y) w-full shrink-0 items-center justify-between px-(--space-view)">
+        <h2 class="text-subtitle font-sans font-bold">Detalles</h2>
+        <button
+            type="button"
+            (click)="selected.set(null)"
+            aria-label="Cerrar panel de detalles"
+            class="button button-primary -mr-(--space-view)">
+            <i class="ibm-close"></i>
+        </button>
+    </header>
+
+    <div class="flex grow flex-col gap-4 overflow-auto px-(--space-view) pb-(--space-view)">
+        <div class="bg-background overflow-hidden">
+            @if (current.type === "image") {
+            <img
+                [src]="current.url"
+                [alt]="current.alt || 'Vista previa'"
+                class="aspect-video w-full object-contain" />
+            } @else if (current.type === "video") {
+            <video [src]="current.url" controls class="aspect-video w-full"></video>
+            } @else if (current.type === "audio") {
+            <audio [src]="current.url" controls class="w-full p-2"></audio>
+            } @else {
+            <div class="flex flex-col items-center gap-2 py-8">
+                <i class="icon ibm-document text-4xl"></i>
+                <a
+                    [href]="current.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="link text-sm">
+                    Abrir documento
+                </a>
+            </div>
+            }
+        </div>
+
+        <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+            <dt class="text-muted-foreground-variant">Tipo</dt>
+            <dd class="text-foreground">{{ typeLabel(current.type) }}</dd>
+            <dt class="text-muted-foreground-variant">MIME</dt>
+            <dd class="text-foreground truncate">{{ current.mimeType }}</dd>
+            <dt class="text-muted-foreground-variant">Tamaño</dt>
+            <dd class="text-foreground lining-nums tabular-nums">{{ formatSize(current.size) }}</dd>
+            @if (current.width && current.height) {
+            <dt class="text-muted-foreground-variant">Dimensiones</dt>
+            <dd class="text-foreground lining-nums tabular-nums">
+                {{ current.width }} × {{ current.height }} px
+            </dd>
+            }
+            <dt class="text-muted-foreground-variant">Subido</dt>
+            <dd class="text-foreground">{{ current.createdAt | date: "mediumDate" }}</dd>
+        </dl>
+
+        <button
+            type="button"
+            (click)="copyUrl(current.url)"
+            class="button button-outline-primary w-full">
+            <i class="ibm-copy"></i>
+            <span>Copiar URL</span>
+        </button>
+
+        <form
+            [formGroup]="metaForm"
+            (ngSubmit)="saveMetadata()"
+            class="border-border flex flex-col gap-3 border-t pt-4">
+            <label>
+                Texto alternativo (alt)
+                <input
+                    type="text"
+                    formControlName="alt"
+                    maxlength="300"
+                    placeholder="Describe la imagen"
+                    class="input bg-background" />
+            </label>
+            <label>
+                Placeholder (opcional)
+                <input
+                    type="text"
+                    formControlName="placeholder"
+                    maxlength="128"
+                    class="input bg-background" />
+            </label>
+            <button
+                type="submit"
+                [disabled]="saving() || metaForm.invalid"
+                class="button button-fill-accent w-full">
+                @if (saving()) {
+                <span class="spinner-alt"></span>
+                }
+                <span>Guardar metadatos</span>
+            </button>
+        </form>
+    </div>
+
+    <div class="shrink-0">
+        <button
+            type="button"
+            [disabled]="deleting()"
+            (click)="deleteSelected(current)"
+            class="button button-fill-destructive w-full justify-start px-(--space-view)">
+            @if (deleting()) {
+            <span class="spinner-alt"></span>
+            } @else {
+            <i class="ibm-trash-can"></i>
+            }
+            <span>Eliminar archivo</span>
+        </button>
+    </div>
+    }
+</aside>

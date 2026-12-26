@@ -23,7 +23,11 @@ const FILTER_OPTIONS: { label: string; value: MediaType | "all" }[] = [
 @Component({
     selector: "section-gallery",
     imports: [DatePipe, ReactiveFormsModule, PageHeader, EmptyState, Pagination],
-    templateUrl: "gallery.html"
+    templateUrl: "gallery.html",
+    host: {
+        class: "block transition-[padding] duration-300",
+        "[class.lg:pr-80]": "selected() !== null"
+    }
 })
 export class GallerySection {
     private readonly mediaService = inject(MediaService);
