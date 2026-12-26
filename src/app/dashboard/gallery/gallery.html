@@ -188,7 +188,7 @@
 
 <aside
     aria-label="Detalles del archivo"
-    class="bg-muted fixed top-0 right-0 z-30 flex h-screen w-80 max-w-full flex-col transition-[clip-path] duration-300"
+    class="bg-muted border-border fixed top-0 right-0 z-30 flex h-screen w-80 max-w-full flex-col border-l transition-[clip-path] duration-300"
     [class.clip-none]="selected() !== null"
     [class.clip-left]="selected() === null">
     @if (selected(); as current) {
@@ -204,60 +204,53 @@
         </button>
     </header>
 
-    <div class="flex grow flex-col gap-4 overflow-auto px-(--space-view) pb-(--space-view)">
-        <div class="bg-background overflow-hidden">
-            @if (current.type === "image") {
-            <img
-                [src]="current.url"
-                [alt]="current.alt || 'Vista previa'"
-                class="aspect-video w-full object-contain" />
-            } @else if (current.type === "video") {
-            <video [src]="current.url" controls class="aspect-video w-full"></video>
-            } @else if (current.type === "audio") {
-            <audio [src]="current.url" controls class="w-full p-2"></audio>
-            } @else {
-            <div class="flex flex-col items-center gap-2 py-8">
-                <i class="icon ibm-document text-4xl"></i>
-                <a
-                    [href]="current.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="link text-sm">
-                    Abrir documento
-                </a>
-            </div>
-            }
+    <div class="bg-background w-full shrink-0 overflow-hidden">
+        @if (current.type === "image") {
+        <img
+            [src]="current.url"
+            [alt]="current.alt || 'Vista previa'"
+            class="aspect-landscape w-full object-contain" />
+        } @else if (current.type === "video") {
+        <video [src]="current.url" controls class="aspect-video w-full"></video>
+        } @else if (current.type === "audio") {
+        <audio [src]="current.url" controls class="w-full p-4"></audio>
+        } @else {
+        <div class="flex flex-col items-center gap-2 py-8">
+            <i class="icon ibm-document text-4xl"></i>
+            <a [href]="current.url" target="_blank" rel="noopener noreferrer" class="link text-sm">
+                Abrir documento
+            </a>
         </div>
+        }
+    </div>
 
-        <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+    <div class="flex grow flex-col gap-5 overflow-auto p-(--space-view)">
+        <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs">
             <dt class="text-muted-foreground-variant">Tipo</dt>
-            <dd class="text-foreground">{{ typeLabel(current.type) }}</dd>
+            <dd class="text-foreground text-right">{{ typeLabel(current.type) }}</dd>
             <dt class="text-muted-foreground-variant">MIME</dt>
-            <dd class="text-foreground truncate">{{ current.mimeType }}</dd>
+            <dd class="text-foreground truncate text-right" [title]="current.mimeType">
+                {{ current.mimeType }}
+            </dd>
             <dt class="text-muted-foreground-variant">Tamaño</dt>
-            <dd class="text-foreground lining-nums tabular-nums">{{ formatSize(current.size) }}</dd>
+            <dd class="text-foreground text-right lining-nums tabular-nums">
+                {{ formatSize(current.size) }}
+            </dd>
             @if (current.width && current.height) {
             <dt class="text-muted-foreground-variant">Dimensiones</dt>
-            <dd class="text-foreground lining-nums tabular-nums">
+            <dd class="text-foreground text-right lining-nums tabular-nums">
                 {{ current.width }} × {{ current.height }} px
             </dd>
             }
             <dt class="text-muted-foreground-variant">Subido</dt>
-            <dd class="text-foreground">{{ current.createdAt | date: "mediumDate" }}</dd>
+            <dd class="text-foreground text-right">{{ current.createdAt | date: "mediumDate" }}</dd>
         </dl>
 
-        <button
-            type="button"
-            (click)="copyUrl(current.url)"
-            class="button button-outline-primary w-full">
-            <i class="ibm-copy"></i>
-            <span>Copiar URL</span>
-        </button>
-
         <form
+            id="media-meta-form"
             [formGroup]="metaForm"
             (ngSubmit)="saveMetadata()"
-            class="border-border flex flex-col gap-3 border-t pt-4">
+            class="border-border flex shrink-0 flex-col gap-3 border-t pt-4">
             <label>
                 Texto alternativo (alt)
                 <input
@@ -265,7 +258,7 @@
                     formControlName="alt"
                     maxlength="300"
                     placeholder="Describe la imagen"
-                    class="input bg-background" />
+                    class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
             </label>
             <label>
                 Placeholder (opcional)
@@ -273,21 +266,31 @@
                     type="text"
                     formControlName="placeholder"
                     maxlength="128"
-                    class="input bg-background" />
+                    class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
             </label>
-            <button
-                type="submit"
-                [disabled]="saving() || metaForm.invalid"
-                class="button button-fill-accent w-full">
-                @if (saving()) {
-                <span class="spinner-alt"></span>
-                }
-                <span>Guardar metadatos</span>
-            </button>
         </form>
     </div>
 
-    <div class="shrink-0">
+    <div class="flex shrink-0 flex-col">
+        <button
+            type="button"
+            (click)="copyUrl(current.url)"
+            class="button button-fill-muted w-full justify-start px-(--space-view)">
+            <i class="ibm-copy"></i>
+            <span>Copiar URL</span>
+        </button>
+        <button
+            type="submit"
+            form="media-meta-form"
+            [disabled]="saving() || metaForm.invalid"
+            class="button button-fill-accent w-full justify-start px-(--space-view)">
+            @if (saving()) {
+            <span class="spinner-alt"></span>
+            } @else {
+            <i class="ibm-checkmark"></i>
+            }
+            <span>Guardar metadatos</span>
+        </button>
         <button
             type="button"
             [disabled]="deleting()"
