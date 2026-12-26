@@ -10,6 +10,8 @@ import {
 import { apiUrl } from "@utils/api";
 import { firstValueFrom } from "rxjs";
 
+export const DEFAULT_IMAGE_QUALITY = 80;
+
 export interface ListMediaQuery {
     type?: MediaType;
     page?: number;
@@ -39,17 +41,43 @@ export class MediaService {
     }
 
     async upload(file: File, options: UploadMediaOptions = {}): Promise<Media> {
+        const isImage = file.type.startsWith("image/");
+        const effectiveOptions: UploadMediaOptions = isImage
+            ? {
+                  ...options,
+                  quality: options.quality ?? DEFAULT_IMAGE_QUALITY
+              }
+            : options;
+
         let params = new HttpParams();
 
-        if (options.maxWidth) params = params.set("maxWidth", String(options.maxWidth));
-        if (options.maxHeight) params = params.set("maxHeight", String(options.maxHeight));
-        if (options.rotate !== undefined) params = params.set("rotate", String(options.rotate));
-        if (options.quality) params = params.set("quality", String(options.quality));
-        if (options.format) params = params.set("format", options.format);
-        if (options.width) params = params.set("width", String(options.width));
-        if (options.height) params = params.set("height", String(options.height));
-        if (options.placeholder) params = params.set("placeholder", options.placeholder);
-        if (options.alt) params = params.set("alt", options.alt);
+        if (effectiveOptions.maxWidth) {
+            params = params.set("maxWidth", String(effectiveOptions.maxWidth));
+        }
+        if (effectiveOptions.maxHeight) {
+            params = params.set("maxHeight", String(effectiveOptions.maxHeight));
+        }
+        if (effectiveOptions.rotate !== undefined) {
+            params = params.set("rotate", String(effectiveOptions.rotate));
+        }
+        if (effectiveOptions.quality) {
+            params = params.set("quality", String(effectiveOptions.quality));
+        }
+        if (effectiveOptions.format) {
+            params = params.set("format", effectiveOptions.format);
+        }
+        if (effectiveOptions.width) {
+            params = params.set("width", String(effectiveOptions.width));
+        }
+        if (effectiveOptions.height) {
+            params = params.set("height", String(effectiveOptions.height));
+        }
+        if (effectiveOptions.placeholder) {
+            params = params.set("placeholder", effectiveOptions.placeholder);
+        }
+        if (effectiveOptions.alt) {
+            params = params.set("alt", effectiveOptions.alt);
+        }
 
         const safeFilename =
             file.name
