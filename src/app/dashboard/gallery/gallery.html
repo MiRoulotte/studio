@@ -7,16 +7,6 @@
         class="button button-fill-muted">
         <i class="ibm-renew"></i>
     </button>
-    <button
-        type="button"
-        (click)="showUploadOptions.set(!showUploadOptions())"
-        [attr.aria-expanded]="showUploadOptions()"
-        aria-label="Opciones de subida"
-        class="button"
-        [class.button-fill-primary]="showUploadOptions()"
-        [class.button-fill-muted]="!showUploadOptions()">
-        <i class="ibm-filter"></i>
-    </button>
     <label class="button button-fill-primary">
         @if (uploadingCount() > 0) {
         <span class="spinner-alt"></span>
@@ -47,8 +37,7 @@
         <div class="flex items-center gap-3">
             <i class="icon ibm-upload text-muted-foreground-variant"></i>
             <p class="text-normal text-foreground-variant">
-                Arrastra archivos aquí o pulsa <strong class="font-semibold">Subir</strong>. Las
-                imágenes se optimizan en WebP al 80%.
+                Arrastra archivos aquí o pulsa <strong class="font-semibold">Subir</strong>.
             </p>
         </div>
         <button
@@ -144,9 +133,7 @@
         <button
             type="button"
             (click)="selectItem(item)"
-            class="group bg-muted relative flex aspect-square cursor-pointer flex-col overflow-hidden text-left transition-opacity"
-            [class.opacity-100]="!selected() || selected()?.id === item.id"
-            [class.opacity-60]="selected() && selected()?.id !== item.id">
+            class="group bg-muted relative flex aspect-square cursor-pointer flex-col overflow-hidden text-left">
             @if (item.type === "image") {
             <img
                 [src]="item.url"
@@ -162,11 +149,6 @@
                     {{ typeLabel(item.type) }}
                 </span>
             </div>
-            } @if (selected()?.id === item.id) {
-            <span
-                class="bg-accent text-accent-foreground absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center">
-                <i class="icon-alt ibm-checkmark text-current"></i>
-            </span>
             }
         </button>
         }
@@ -180,123 +162,139 @@
     }
 </div>
 
-<aside
-    aria-label="Detalles del archivo"
-    class="bg-muted fixed top-0 right-0 z-30 flex h-screen w-64 max-w-full flex-col transition-[clip-path] duration-300 select-none"
-    [class.clip-none]="selected() !== null"
-    [class.clip-left]="selected() === null">
-    @if (selected(); as current) {
-    <header
-        class="inline-flex h-(--space-y) w-full shrink-0 items-center justify-between px-(--space-view)">
-        <h2 class="text-subtitle font-sans font-bold">Detalles</h2>
-        <button
-            type="button"
-            (click)="selected.set(null)"
-            aria-label="Cerrar panel de detalles"
-            class="button button-primary -mr-(--space-view)">
-            <i class="ibm-close"></i>
-        </button>
-    </header>
-
-    <div class="bg-background w-full shrink-0 overflow-hidden">
-        @if (current.type === "image") {
-        <img
-            [src]="current.url"
-            [alt]="current.alt || 'Vista previa'"
-            class="aspect-landscape w-full object-cover" />
-        } @else if (current.type === "video") {
-        <video [src]="current.url" controls class="aspect-video w-full"></video>
-        } @else if (current.type === "audio") {
-        <audio [src]="current.url" controls class="w-full p-4"></audio>
-        } @else {
-        <div class="flex flex-col items-center gap-2 py-8">
-            <i class="icon ibm-document text-4xl"></i>
-            <a [href]="current.url" target="_blank" rel="noopener noreferrer" class="link text-sm">
-                Abrir documento
-            </a>
+@if (selected(); as current) {
+<div
+    class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-(--space-view)"
+    (click)="selected.set(null)">
+    <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Detalles del archivo"
+        class="bg-background flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden md:grid md:grid-cols-[minmax(0,1fr)_22rem]"
+        (click)="$event.stopPropagation()">
+        <div class="bg-muted flex min-h-64 items-center justify-center overflow-hidden">
+            @if (current.type === "image") {
+            <img
+                [src]="current.url"
+                [alt]="current.alt || 'Vista previa'"
+                class="max-h-[75vh] w-full object-contain" />
+            } @else if (current.type === "video") {
+            <video [src]="current.url" controls class="max-h-[75vh] w-full"></video>
+            } @else if (current.type === "audio") {
+            <audio [src]="current.url" controls class="w-full p-6"></audio>
+            } @else {
+            <div class="flex flex-col items-center gap-3 p-12">
+                <i class="icon ibm-document text-5xl"></i>
+                <a
+                    [href]="current.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="link text-sm">
+                    Abrir documento
+                </a>
+            </div>
+            }
         </div>
-        }
-    </div>
 
-    <div class="flex grow flex-col gap-5 overflow-auto px-(--space-view) py-5 select-text">
-        <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
-            <dt class="text-muted-foreground-variant">Tipo</dt>
-            <dd class="text-foreground text-right">{{ typeLabel(current.type) }}</dd>
-            <dt class="text-muted-foreground-variant">MIME</dt>
-            <dd class="text-foreground truncate text-right" [title]="current.mimeType">
-                {{ current.mimeType }}
-            </dd>
-            <dt class="text-muted-foreground-variant">Tamaño</dt>
-            <dd class="text-foreground text-right lining-nums tabular-nums">
-                {{ formatSize(current.size) }}
-            </dd>
-            @if (current.width && current.height) {
-            <dt class="text-muted-foreground-variant">Medidas</dt>
-            <dd class="text-foreground text-right lining-nums tabular-nums">
-                {{ current.width }}×{{ current.height }}
-            </dd>
-            }
-            <dt class="text-muted-foreground-variant">Subido</dt>
-            <dd class="text-foreground text-right">{{ current.createdAt | date: "mediumDate" }}</dd>
-        </dl>
+        <div class="flex min-h-0 flex-col">
+            <header
+                class="inline-flex h-16 w-full shrink-0 items-center justify-between px-(--space-view)">
+                <h2 class="text-headline">Detalles</h2>
+                <button
+                    type="button"
+                    (click)="selected.set(null)"
+                    aria-label="Cerrar panel de detalles"
+                    class="button button-primary -mr-(--space-view) h-16 max-h-16 min-h-16">
+                    <i class="ibm-close"></i>
+                </button>
+            </header>
 
-        <form
-            id="media-meta-form"
-            [formGroup]="metaForm"
-            (ngSubmit)="saveMetadata()"
-            class="flex shrink-0 flex-col gap-3">
-            <label>
-                Alt
-                <input
-                    type="text"
-                    formControlName="alt"
-                    maxlength="300"
-                    placeholder="Descripción"
-                    class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
-            </label>
-            <label>
-                Placeholder
-                <input
-                    type="text"
-                    formControlName="placeholder"
-                    maxlength="128"
-                    class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
-            </label>
-        </form>
-    </div>
+            <div class="flex grow flex-col gap-5 overflow-auto px-(--space-view) pb-(--space-view)">
+                <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs">
+                    <dt class="text-muted-foreground-variant">Tipo</dt>
+                    <dd class="text-foreground text-right">{{ typeLabel(current.type) }}</dd>
+                    <dt class="text-muted-foreground-variant">MIME</dt>
+                    <dd class="text-foreground truncate text-right" [title]="current.mimeType">
+                        {{ current.mimeType }}
+                    </dd>
+                    <dt class="text-muted-foreground-variant">Tamaño</dt>
+                    <dd class="text-foreground text-right lining-nums tabular-nums">
+                        {{ formatSize(current.size) }}
+                    </dd>
+                    @if (current.width && current.height) {
+                    <dt class="text-muted-foreground-variant">Medidas</dt>
+                    <dd class="text-foreground text-right lining-nums tabular-nums">
+                        {{ current.width }} × {{ current.height }} px
+                    </dd>
+                    }
+                    <dt class="text-muted-foreground-variant">Subido</dt>
+                    <dd class="text-foreground text-right">
+                        {{ current.createdAt | date: "mediumDate" }}
+                    </dd>
+                </dl>
 
-    <div class="flex shrink-0 flex-col">
-        <button
-            type="button"
-            (click)="copyUrl(current.url)"
-            class="button button-fill-primary bg-gray-10 hover:bg-gray-10-hover text-gray-60 dark:bg-gray-90 dark:hover:bg-gray-90-hover dark:text-gray-40 w-full justify-start px-(--space-view)">
-            <i class="ibm-copy"></i>
-            <span>Copiar URL</span>
-        </button>
-        <button
-            type="submit"
-            form="media-meta-form"
-            [disabled]="saving() || metaForm.invalid"
-            class="button button-fill-accent bg-blue-10 hover:bg-blue-10-hover text-blue-60 dark:bg-blue-90 dark:hover:bg-blue-90-hover dark:text-blue-40 w-full justify-start px-(--space-view)">
-            @if (saving()) {
-            <span class="spinner-alt"></span>
-            } @else {
-            <i class="ibm-checkmark"></i>
-            }
-            <span>Guardar</span>
-        </button>
-        <button
-            type="button"
-            [disabled]="deleting()"
-            (click)="deleteSelected(current)"
-            class="button button-fill-destructive bg-red-10 hover:bg-red-10-hover text-red-60 dark:bg-red-90 dark:hover:bg-red-90-hover dark:text-red-40 w-full justify-start px-(--space-view)">
-            @if (deleting()) {
-            <span class="spinner-alt"></span>
-            } @else {
-            <i class="ibm-trash-can"></i>
-            }
-            <span>Eliminar</span>
-        </button>
+                <form
+                    id="media-meta-form"
+                    [formGroup]="metaForm"
+                    (ngSubmit)="saveMetadata()"
+                    class="flex shrink-0 flex-col gap-3">
+                    <label>
+                        Texto alternativo (alt)
+                        <input
+                            type="text"
+                            formControlName="alt"
+                            maxlength="300"
+                            placeholder="Descripción"
+                            class="input" />
+                    </label>
+                    <label>
+                        Placeholder (opcional)
+                        <input
+                            type="text"
+                            formControlName="placeholder"
+                            maxlength="128"
+                            class="input" />
+                    </label>
+                </form>
+            </div>
+
+            <div class="flex shrink-0">
+                <button
+                    type="button"
+                    (click)="copyUrl(current.url)"
+                    title="Copiar URL"
+                    aria-label="Copiar URL"
+                    class="button button-fill-primary bg-gray-10 hover:bg-gray-10-hover text-gray-60 dark:bg-gray-90 dark:hover:bg-gray-90-hover dark:text-gray-40 flex-1">
+                    <i class="ibm-copy"></i>
+                </button>
+                <button
+                    type="submit"
+                    form="media-meta-form"
+                    [disabled]="saving() || metaForm.invalid"
+                    title="Guardar metadatos"
+                    aria-label="Guardar metadatos"
+                    class="button button-fill-accent bg-blue-10 hover:bg-blue-10-hover text-blue-60 dark:bg-blue-90 dark:hover:bg-blue-90-hover dark:text-blue-40 flex-1">
+                    @if (saving()) {
+                    <span class="spinner-alt"></span>
+                    } @else {
+                    <i class="ibm-checkmark"></i>
+                    }
+                </button>
+                <button
+                    type="button"
+                    [disabled]="deleting()"
+                    (click)="deleteSelected(current)"
+                    title="Eliminar archivo"
+                    aria-label="Eliminar archivo"
+                    class="button button-fill-destructive bg-red-10 hover:bg-red-10-hover text-red-60 dark:bg-red-90 dark:hover:bg-red-90-hover dark:text-red-40 flex-1">
+                    @if (deleting()) {
+                    <span class="spinner-alt"></span>
+                    } @else {
+                    <i class="ibm-trash-can"></i>
+                    }
+                </button>
+            </div>
+        </div>
     </div>
-    }
-</aside>
+</div>
+}

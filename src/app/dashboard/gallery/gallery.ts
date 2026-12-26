@@ -1,6 +1,6 @@
 import { DatePipe } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
-import { Component, inject, signal } from "@angular/core";
+import { Component, HostListener, inject, signal } from "@angular/core";
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from "@angular/forms";
 import { EmptyState } from "@components/empty_state/empty_state";
 import { PageHeader } from "@components/page_header/page_header";
@@ -23,11 +23,7 @@ const FILTER_OPTIONS: { label: string; value: MediaType | "all" }[] = [
 @Component({
     selector: "section-gallery",
     imports: [DatePipe, ReactiveFormsModule, PageHeader, EmptyState, Pagination],
-    templateUrl: "gallery.html",
-    host: {
-        class: "block transition-[padding] duration-300",
-        "[class.lg:pr-64]": "selected() !== null"
-    }
+    templateUrl: "gallery.html"
 })
 export class GallerySection {
     private readonly mediaService = inject(MediaService);
@@ -66,6 +62,13 @@ export class GallerySection {
 
     constructor() {
         void this.load(1);
+    }
+
+    @HostListener("document:keydown.escape")
+    onEscape(): void {
+        if (this.selected()) {
+            this.selected.set(null);
+        }
     }
 
     formatSize(bytes: number): string {
