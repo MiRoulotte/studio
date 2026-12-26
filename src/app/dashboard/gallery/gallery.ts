@@ -7,7 +7,7 @@ import { PageHeader } from "@components/page_header/page_header";
 import { Pagination } from "@components/pagination/pagination";
 import { Media, MediaType, UploadMediaOptions } from "@models/api";
 import { ConfirmService } from "@services/confirm";
-import { DEFAULT_IMAGE_QUALITY, MediaService } from "@services/media";
+import { DEFAULT_IMAGE_FORMAT, DEFAULT_IMAGE_QUALITY, MediaService } from "@services/media";
 import { ToastService } from "@services/toast";
 import { extractApiError } from "@utils/api";
 import { formatFileSize, mediaTypeIcon, mediaTypeLabel } from "@utils/format";
@@ -48,7 +48,7 @@ export class GallerySection {
         maxWidth: new FormControl("", { nonNullable: true }),
         maxHeight: new FormControl("", { nonNullable: true }),
         quality: new FormControl(String(DEFAULT_IMAGE_QUALITY), { nonNullable: true }),
-        format: new FormControl("", { nonNullable: true }),
+        format: new FormControl(DEFAULT_IMAGE_FORMAT, { nonNullable: true }),
         rotate: new FormControl("", { nonNullable: true })
     });
 

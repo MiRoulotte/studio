@@ -11,6 +11,7 @@ import { apiUrl } from "@utils/api";
 import { firstValueFrom } from "rxjs";
 
 export const DEFAULT_IMAGE_QUALITY = 80;
+export const DEFAULT_IMAGE_FORMAT: NonNullable<UploadMediaOptions["format"]> = "image/webp";
 
 export interface ListMediaQuery {
     type?: MediaType;
@@ -45,7 +46,8 @@ export class MediaService {
         const effectiveOptions: UploadMediaOptions = isImage
             ? {
                   ...options,
-                  quality: options.quality ?? DEFAULT_IMAGE_QUALITY
+                  quality: options.quality ?? DEFAULT_IMAGE_QUALITY,
+                  format: options.format ?? DEFAULT_IMAGE_FORMAT
               }
             : options;
 
