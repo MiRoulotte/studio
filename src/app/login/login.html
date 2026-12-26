@@ -1,0 +1,106 @@
+<img
+    src="/assets/IMG_20200825_185010.webp"
+    alt=""
+    aria-hidden="true"
+    class="background absolute top-0 left-0 h-full w-full object-cover" />
+
+@if (!mfaToken()) {
+<form
+    [formGroup]="loginForm"
+    (ngSubmit)="submitLogin()"
+    class="panel bg-background relative top-1/2 left-1/2 flex w-full max-w-xl -translate-1/2 flex-col items-start justify-center gap-[calc(var(--space)*2)] p-(--space-view)"
+    novalidate>
+    <label>
+        Correo electrónico
+        <input
+            type="email"
+            formControlName="email"
+            autocomplete="email"
+            placeholder="tu@email.com"
+            class="input" />
+    </label>
+    <label class="mb-[calc(var(--space)*2)]">
+        Contraseña
+        <input
+            type="password"
+            formControlName="password"
+            autocomplete="current-password"
+            class="input" />
+    </label>
+
+    @if (turnstileSiteKey) {
+    <app-turnstile
+        [siteKey]="turnstileSiteKey"
+        [resetTrigger]="turnstileReset()"
+        (tokenChange)="onTurnstileToken($event)"
+        (loadError)="onTurnstileError()"
+        class="mb-[calc(var(--space)*2)] w-full" />
+    } @if (errorMessage()) {
+    <p
+        role="alert"
+        class="text-caption bg-red-10 text-red-70 dark:bg-red-90 dark:text-red-30 w-full px-4 py-3">
+        {{ errorMessage() }}
+    </p>
+    }
+
+    <button
+        type="submit"
+        [disabled]="
+                loginForm.invalid || isSubmitting() || (turnstileSiteKey && !turnstileToken())
+            "
+        class="button button-fill-primary self-end">
+        @if (isSubmitting()) {
+        <span class="spinner-alt"></span>
+        }
+        <span>Iniciar sesión</span>
+    </button>
+</form>
+} @else {
+<form
+    [formGroup]="mfaForm"
+    (ngSubmit)="submitMfa()"
+    class="panel bg-background relative top-1/2 left-1/2 flex w-full max-w-xl -translate-1/2 flex-col items-start justify-center gap-[calc(var(--space)*2)] p-(--space-view)"
+    novalidate>
+    <p class="text-normal text-foreground-variant">
+        Introduce el código de verificación de 6 dígitos que hemos enviado a tu correo electrónico.
+    </p>
+    <label class="mb-[calc(var(--space)*2)]">
+        Código de verificación
+        <input
+            type="text"
+            formControlName="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+            placeholder="000000"
+            class="input tracking-widest lining-nums tabular-nums" />
+    </label>
+
+    @if (errorMessage()) {
+    <p
+        role="alert"
+        class="text-caption bg-red-10 text-red-70 dark:bg-red-90 dark:text-red-30 w-full px-4 py-3">
+        {{ errorMessage() }}
+    </p>
+    }
+
+    <div class="flex w-full items-center justify-between gap-2">
+        <button
+            type="button"
+            (click)="cancelMfa()"
+            [disabled]="isSubmitting()"
+            class="button button-fill-muted">
+            <span>Volver</span>
+        </button>
+        <button
+            type="submit"
+            [disabled]="mfaForm.invalid || isSubmitting()"
+            class="button button-fill-primary">
+            @if (isSubmitting()) {
+            <span class="spinner-alt"></span>
+            }
+            <span>Verificar</span>
+        </button>
+    </div>
+</form>
+}
