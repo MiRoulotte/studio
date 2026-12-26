@@ -26,7 +26,7 @@ const FILTER_OPTIONS: { label: string; value: MediaType | "all" }[] = [
     templateUrl: "gallery.html",
     host: {
         class: "block transition-[padding] duration-300",
-        "[class.lg:pr-80]": "selected() !== null"
+        "[class.lg:pr-64]": "selected() !== null"
     }
 })
 export class GallerySection {

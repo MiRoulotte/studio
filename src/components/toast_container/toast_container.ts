@@ -24,7 +24,7 @@ const BORDER_BY_KIND: Record<ToastKind, string> = {
                 @for (item of toast.toasts(); track item.id) {
                     <div
                         role="status"
-                        class="bg-muted border-border pointer-events-auto flex items-start gap-3 border border-l-4 px-4 py-3"
+                        class="bg-muted pointer-events-auto flex items-start gap-3 border-l-4 px-4 py-3"
                         [class]="borderClass(item.kind)">
                         <i class="icon mt-0.5 shrink-0" [class]="iconClass(item.kind)"></i>
                         <p class="text-caption text-foreground grow">{{ item.message }}</p>

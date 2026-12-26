@@ -35,13 +35,13 @@ const FILTER_OPTIONS: { label: string; value: MediaType | "all" }[] = [
                 role="dialog"
                 aria-modal="true"
                 aria-label="Seleccionar archivo de la galería"
-                class="bg-background border-border flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden border"
+                class="bg-background flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden"
                 (click)="$event.stopPropagation()">
                 <header
-                    class="border-border flex h-16 shrink-0 items-center justify-between gap-4 border-b px-(--space-view)">
+                    class="bg-muted flex h-16 shrink-0 items-center justify-between gap-4 px-(--space-view)">
                     <h2 class="text-headline">{{ title() }}</h2>
-                    <div class="flex items-center gap-2">
-                        <label class="button button-fill-muted h-10 max-h-10 min-h-10 px-4 text-sm">
+                    <div class="flex items-center gap-0">
+                        <label class="button button-fill-muted h-16 max-h-16 min-h-16 px-4 text-sm">
                             @if (uploading()) {
                                 <span class="spinner-alt"></span>
                             } @else {
@@ -59,20 +59,19 @@ const FILTER_OPTIONS: { label: string; value: MediaType | "all" }[] = [
                             type="button"
                             (click)="closed.emit()"
                             aria-label="Cerrar selector"
-                            class="button button-primary h-10 max-h-10 min-h-10 min-w-10 px-2">
+                            class="button button-primary -mr-(--space-view) h-16 max-h-16 min-h-16">
                             <i class="ibm-close"></i>
                         </button>
                     </div>
                 </header>
 
                 @if (availableFilters().length > 1) {
-                    <div
-                        class="border-border flex shrink-0 flex-wrap gap-1 border-b px-(--space-view) py-2">
+                    <div class="flex shrink-0 flex-wrap gap-0 px-(--space-view) pt-4">
                         @for (filter of availableFilters(); track filter.value) {
                             <button
                                 type="button"
                                 (click)="setFilter(filter.value)"
-                                class="button h-10 max-h-10 min-h-10 px-4 text-sm"
+                                class="button h-11 max-h-11 min-h-11 px-4 text-sm"
                                 [class.button-fill-primary]="activeFilter() === filter.value"
                                 [class.button-fill-muted]="activeFilter() !== filter.value">
                                 <span>{{ filter.label }}</span>
@@ -93,14 +92,14 @@ const FILTER_OPTIONS: { label: string; value: MediaType | "all" }[] = [
                             description="Sube un archivo nuevo para seleccionarlo aquí." />
                     } @else {
                         <div
-                            class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                            class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                             @for (item of items(); track item.id) {
                                 <button
                                     type="button"
                                     (click)="selectItem(item)"
-                                    class="group bg-muted relative flex aspect-square cursor-pointer flex-col overflow-hidden border-2 transition-colors"
-                                    [class.border-accent]="selectedId() === item.id"
-                                    [class.border-transparent]="selectedId() !== item.id">
+                                    class="group bg-muted relative flex aspect-square cursor-pointer flex-col overflow-hidden transition-opacity"
+                                    [class.opacity-100]="!selectedId() || selectedId() === item.id"
+                                    [class.opacity-60]="selectedId() && selectedId() !== item.id">
                                     @if (item.type === "image") {
                                         <img
                                             [src]="item.url"
@@ -121,7 +120,7 @@ const FILTER_OPTIONS: { label: string; value: MediaType | "all" }[] = [
 
                                     @if (selectedId() === item.id) {
                                         <span
-                                            class="bg-accent text-accent-foreground absolute top-2 right-2 inline-flex h-6 w-6 items-center justify-center">
+                                            class="bg-accent text-accent-foreground absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center">
                                             <i class="icon-alt ibm-checkmark text-current"></i>
                                         </span>
                                     }
@@ -138,7 +137,7 @@ const FILTER_OPTIONS: { label: string; value: MediaType | "all" }[] = [
                 </div>
 
                 <footer
-                    class="border-border flex shrink-0 items-center justify-between gap-4 border-t px-(--space-view) py-3">
+                    class="bg-muted flex shrink-0 items-center justify-between gap-4 pl-(--space-view)">
                     <span class="text-label text-muted-foreground-variant truncate">
                         @if (selected(); as current) {
                             {{ current.alt || current.mimeType }}
@@ -146,7 +145,7 @@ const FILTER_OPTIONS: { label: string; value: MediaType | "all" }[] = [
                             Selecciona un archivo
                         }
                     </span>
-                    <div class="flex items-center gap-2">
+                    <div class="flex shrink-0 items-center gap-0">
                         <button
                             type="button"
                             (click)="closed.emit()"
