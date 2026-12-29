@@ -18,7 +18,41 @@ export const routes: Routes = [
             },
             {
                 path: "trips",
-                loadComponent: () => import("./dashboard/trips/trips").then((m) => m.TripsSection)
+                children: [
+                    {
+                        path: "",
+                        loadComponent: () =>
+                            import("./dashboard/trips/trips").then((m) => m.TripsSection)
+                    },
+                    {
+                        path: "new",
+                        loadComponent: () =>
+                            import("./dashboard/trips/edit/trip_edit").then(
+                                (m) => m.TripEditSection
+                            )
+                    },
+                    {
+                        path: ":tripId",
+                        loadComponent: () =>
+                            import("./dashboard/trips/edit/trip_edit").then(
+                                (m) => m.TripEditSection
+                            )
+                    },
+                    {
+                        path: ":tripId/stages/new",
+                        loadComponent: () =>
+                            import("./dashboard/trips/stage_edit/stage_edit").then(
+                                (m) => m.StageEditSection
+                            )
+                    },
+                    {
+                        path: ":tripId/stages/:stageId",
+                        loadComponent: () =>
+                            import("./dashboard/trips/stage_edit/stage_edit").then(
+                                (m) => m.StageEditSection
+                            )
+                    }
+                ]
             },
             {
                 path: "comments",
