@@ -23,7 +23,10 @@ export interface ListStagesQuery {
 export class StagesService {
     private readonly http = inject(HttpClient);
 
-    async list(tripId: string, query: ListStagesQuery = {}): Promise<PaginatedResponse<StagePreview>> {
+    async list(
+        tripId: string,
+        query: ListStagesQuery = {}
+    ): Promise<PaginatedResponse<StagePreview>> {
         let params = new HttpParams();
 
         if (query.status) params = params.set("status", query.status);
@@ -38,15 +41,11 @@ export class StagesService {
     }
 
     async getById(tripId: string, idOrSlug: string): Promise<Stage> {
-        return firstValueFrom(
-            this.http.get<Stage>(apiUrl(`/trips/${tripId}/stages/${idOrSlug}`))
-        );
+        return firstValueFrom(this.http.get<Stage>(apiUrl(`/trips/${tripId}/stages/${idOrSlug}`)));
     }
 
     async create(tripId: string, payload: CreateStagePayload): Promise<Stage> {
-        return firstValueFrom(
-            this.http.post<Stage>(apiUrl(`/trips/${tripId}/stages`), payload)
-        );
+        return firstValueFrom(this.http.post<Stage>(apiUrl(`/trips/${tripId}/stages`), payload));
     }
 
     async update(tripId: string, id: string, payload: UpdateStagePayload): Promise<Stage> {
