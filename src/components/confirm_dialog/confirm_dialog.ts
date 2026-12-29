@@ -13,7 +13,7 @@ import { ConfirmService } from "@services/confirm";
                     aria-modal="true"
                     [attr.aria-labelledby]="'confirm-dialog-title'"
                     [attr.aria-describedby]="'confirm-dialog-message'"
-                    class="bg-background border-border flex w-full max-w-md flex-col gap-4 border p-(--space-view)"
+                    class="bg-background flex w-full max-w-md flex-col gap-4 p-(--space-view)"
                     (click)="$event.stopPropagation()">
                     <h2 id="confirm-dialog-title" class="text-headline">{{ dialog.title }}</h2>
                     <p id="confirm-dialog-message" class="text-normal text-foreground-variant">
