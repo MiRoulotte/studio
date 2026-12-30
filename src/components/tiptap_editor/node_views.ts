@@ -1,6 +1,7 @@
 import type { NodeViewRenderer } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { ASPECT_RATIOS, isSafeMediaUrl } from "./extensions";
+import { clampSpan, deleteMediaNode, stepMediaSpan, type AdjacentDirection } from "./mosaic_grid";
 
 const MOSAIC_PRESETS = [2, 3, 4, 6, 12] as const;
 
@@ -21,6 +22,36 @@ const createIconButton = (
 
     icon.className = iconClass;
     btn.appendChild(icon);
+    btn.addEventListener("mousedown", (e) => {
+        e.stopPropagation();
+    });
+    btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick();
+    });
+
+    return btn;
+};
+
+const createEdgeAddButton = (
+    direction: AdjacentDirection,
+    title: string,
+    onClick: () => void
+): HTMLButtonElement => {
+    const btn = document.createElement("button");
+
+    btn.type = "button";
+    btn.title = title;
+    btn.setAttribute("aria-label", title);
+    btn.setAttribute("contenteditable", "false");
+    btn.className = `editor-edge-add editor-edge-${direction}`;
+
+    const icon = document.createElement("i");
+
+    icon.className = "ibm-add";
+    btn.appendChild(icon);
+
     btn.addEventListener("mousedown", (e) => {
         e.stopPropagation();
     });
@@ -65,6 +96,54 @@ const createAspectSelect = (
     });
 
     return select;
+};
+
+const createSpanStepper = (
+    prefix: string,
+    title: string,
+    onStep: (delta: -1 | 1) => void
+): { wrap: HTMLDivElement; valueEl: HTMLSpanElement } => {
+    const wrap = document.createElement("div");
+
+    wrap.className = "editor-nv-stepper";
+    wrap.title = title;
+
+    const decBtn = document.createElement("button");
+
+    decBtn.type = "button";
+    decBtn.className = "editor-nv-step-btn";
+    decBtn.textContent = "−";
+    decBtn.setAttribute("aria-label", `Reducir ${title.toLowerCase()}`);
+    decBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+    decBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onStep(-1);
+    });
+
+    const valueEl = document.createElement("span");
+
+    valueEl.className = "editor-nv-step-value";
+    valueEl.textContent = `1${prefix}`;
+
+    const incBtn = document.createElement("button");
+
+    incBtn.type = "button";
+    incBtn.className = "editor-nv-step-btn";
+    incBtn.textContent = "+";
+    incBtn.setAttribute("aria-label", `Aumentar ${title.toLowerCase()}`);
+    incBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+    incBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onStep(1);
+    });
+
+    wrap.appendChild(decBtn);
+    wrap.appendChild(valueEl);
+    wrap.appendChild(incBtn);
+
+    return { wrap, valueEl };
 };
 
 const createSpanInput = (
@@ -125,7 +204,11 @@ const applyMediaLayoutClasses = (el: HTMLElement, node: ProseMirrorNode, baseCla
 const isInteractiveTarget = (target: EventTarget | null): boolean => {
     if (!(target instanceof HTMLElement)) return false;
 
-    return Boolean(target.closest("button, input, select, option, label, .editor-nv-bar"));
+    return Boolean(
+        target.closest(
+            "button, input, select, option, label, .editor-nv-bar, .editor-edge-add, .editor-mosaic-bar"
+        )
+    );
 };
 
 const isInsideMosaic = (doc: ProseMirrorNode, pos: number | undefined): boolean => {
@@ -154,34 +237,6 @@ const updateNodeAttrs = (
     editor.view.dispatch(tr);
 };
 
-const deleteMediaNode = (
-    editor: Parameters<NodeViewRenderer>[0]["editor"],
-    pos: number | undefined
-) => {
-    if (pos === undefined) return;
-
-    const { doc } = editor.state;
-    const target = doc.nodeAt(pos);
-
-    if (!target) return;
-
-    const $pos = doc.resolve(pos);
-
-    if ($pos.parent.type.name === "mosaic" && $pos.parent.childCount <= 1) {
-        const mosaicPos = $pos.before($pos.depth);
-        const tr = editor.state.tr.delete(mosaicPos, mosaicPos + $pos.parent.nodeSize);
-
-        editor.view.dispatch(tr);
-        editor.commands.focus();
-        return;
-    }
-
-    const tr = editor.state.tr.delete(pos, pos + target.nodeSize);
-
-    editor.view.dispatch(tr);
-    editor.commands.focus();
-};
-
 const dispatchEditorEvent = (
     dom: HTMLElement,
     name: string,
@@ -198,15 +253,14 @@ export const createImageNodeView = (): NodeViewRenderer => {
 
         dom.setAttribute("data-type", "image");
 
+        const stage = document.createElement("div");
+
+        stage.className = "editor-media-stage";
+
         const img = document.createElement("img");
 
         img.draggable = false;
-        dom.appendChild(img);
-
-        const captionBadge = document.createElement("figcaption");
-
-        captionBadge.className = "editor-image-caption";
-        dom.appendChild(captionBadge);
+        stage.appendChild(img);
 
         const bar = document.createElement("div");
 
@@ -233,25 +287,25 @@ export const createImageNodeView = (): NodeViewRenderer => {
 
         spanGroup.className = "editor-nv-spans";
 
-        const colsInput = createSpanInput("C", "Columnas en mosaico (1-24)", null, (val) => {
-            updateNodeAttrs(editor, getPos(), { cols: val });
+        const colsStepper = createSpanStepper("C", "Columnas", (delta) => {
+            stepMediaSpan(editor, getPos(), "cols", delta);
         });
-        const rowsInput = createSpanInput("F", "Filas en mosaico (1-24)", null, (val) => {
-            updateNodeAttrs(editor, getPos(), { rows: val });
+        const rowsStepper = createSpanStepper("F", "Filas", (delta) => {
+            stepMediaSpan(editor, getPos(), "rows", delta);
         });
 
-        spanGroup.appendChild(colsInput);
-        spanGroup.appendChild(rowsInput);
+        spanGroup.appendChild(colsStepper.wrap);
+        spanGroup.appendChild(rowsStepper.wrap);
 
         const replaceBtn = createIconButton(
-            "ibm-image",
-            "Cambiar imagen",
+            "ibm-media-library",
+            "Cambiar multimedia",
             "editor-nv-btn-primary",
             () => {
                 const pos = getPos();
 
                 if (pos !== undefined) {
-                    dispatchEditorEvent(editor.view.dom, "editor:image-replace", { pos });
+                    dispatchEditorEvent(editor.view.dom, "editor:media-replace", { pos });
                 }
             }
         );
@@ -268,7 +322,49 @@ export const createImageNodeView = (): NodeViewRenderer => {
         bar.appendChild(spanGroup);
         bar.appendChild(replaceBtn);
         bar.appendChild(deleteBtn);
-        dom.appendChild(bar);
+        stage.appendChild(bar);
+
+        const addLeft = createEdgeAddButton("left", "Añadir columna a la izquierda", () => {
+            const pos = getPos();
+
+            if (pos !== undefined) {
+                dispatchEditorEvent(editor.view.dom, "editor:media-add-adjacent", {
+                    pos,
+                    direction: "left"
+                });
+            }
+        });
+        const addRight = createEdgeAddButton("right", "Añadir columna a la derecha", () => {
+            const pos = getPos();
+
+            if (pos !== undefined) {
+                dispatchEditorEvent(editor.view.dom, "editor:media-add-adjacent", {
+                    pos,
+                    direction: "right"
+                });
+            }
+        });
+        const addBottom = createEdgeAddButton("bottom", "Añadir fila debajo", () => {
+            const pos = getPos();
+
+            if (pos !== undefined) {
+                dispatchEditorEvent(editor.view.dom, "editor:media-add-adjacent", {
+                    pos,
+                    direction: "bottom"
+                });
+            }
+        });
+
+        stage.appendChild(addLeft);
+        stage.appendChild(addRight);
+        stage.appendChild(addBottom);
+
+        const captionBadge = document.createElement("figcaption");
+
+        captionBadge.className = "editor-image-caption";
+
+        dom.appendChild(stage);
+        dom.appendChild(captionBadge);
 
         const sync = (target: ProseMirrorNode) => {
             currentNode = target;
@@ -279,8 +375,8 @@ export const createImageNodeView = (): NodeViewRenderer => {
                 typeof target.attrs["caption"] === "string" ? target.attrs["caption"] : "";
             const ratio =
                 typeof target.attrs["aspectRatio"] === "string" ? target.attrs["aspectRatio"] : "";
-            const cols = typeof target.attrs["cols"] === "number" ? target.attrs["cols"] : null;
-            const rows = typeof target.attrs["rows"] === "number" ? target.attrs["rows"] : null;
+            const cols = clampSpan(target.attrs["cols"], 1, 24);
+            const rows = clampSpan(target.attrs["rows"], 1, 24);
 
             img.src = isSafeMediaUrl(src) ? src : "";
             img.alt = caption;
@@ -297,13 +393,10 @@ export const createImageNodeView = (): NodeViewRenderer => {
 
             const inMosaic = isInsideMosaic(editor.state.doc, getPos());
 
+            ratioSelect.hidden = inMosaic;
             spanGroup.hidden = !inMosaic;
-            if (document.activeElement !== colsInput) {
-                colsInput.value = cols !== null ? String(cols) : "";
-            }
-            if (document.activeElement !== rowsInput) {
-                rowsInput.value = rows !== null ? String(rows) : "";
-            }
+            colsStepper.valueEl.textContent = `${cols}C`;
+            rowsStepper.valueEl.textContent = `${rows}F`;
         };
 
         sync(node);
@@ -373,15 +466,19 @@ export const createVideoNodeView = (): NodeViewRenderer => {
 
         spanGroup.className = "editor-nv-spans";
 
-        const colsInput = createSpanInput("C", "Columnas en mosaico (1-24)", null, (val) => {
-            updateNodeAttrs(editor, getPos(), { cols: val });
+        const colsStepper = createSpanStepper("C", "Columnas", (delta) => {
+            stepMediaSpan(editor, getPos(), "cols", delta);
         });
-        const rowsInput = createSpanInput("F", "Filas en mosaico (1-24)", null, (val) => {
-            updateNodeAttrs(editor, getPos(), { rows: val });
+        const rowsStepper = createSpanStepper("F", "Filas", (delta) => {
+            stepMediaSpan(editor, getPos(), "rows", delta);
         });
 
-        spanGroup.appendChild(colsInput);
-        spanGroup.appendChild(rowsInput);
+        spanGroup.appendChild(colsStepper.wrap);
+        spanGroup.appendChild(rowsStepper.wrap);
+
+        const spacer = document.createElement("div");
+
+        spacer.className = "editor-nv-spacer";
 
         const editBtn = createIconButton("ibm-edit", "Editar vídeo", "editor-nv-btn-accent", () => {
             const pos = getPos();
@@ -424,10 +521,46 @@ export const createVideoNodeView = (): NodeViewRenderer => {
 
         bar.appendChild(ratioSelect);
         bar.appendChild(spanGroup);
+        bar.appendChild(spacer);
         bar.appendChild(thumbBtn);
         bar.appendChild(editBtn);
         bar.appendChild(deleteBtn);
         dom.appendChild(bar);
+
+        const addLeft = createEdgeAddButton("left", "Añadir columna a la izquierda", () => {
+            const pos = getPos();
+
+            if (pos !== undefined) {
+                dispatchEditorEvent(editor.view.dom, "editor:media-add-adjacent", {
+                    pos,
+                    direction: "left"
+                });
+            }
+        });
+        const addRight = createEdgeAddButton("right", "Añadir columna a la derecha", () => {
+            const pos = getPos();
+
+            if (pos !== undefined) {
+                dispatchEditorEvent(editor.view.dom, "editor:media-add-adjacent", {
+                    pos,
+                    direction: "right"
+                });
+            }
+        });
+        const addBottom = createEdgeAddButton("bottom", "Añadir fila debajo", () => {
+            const pos = getPos();
+
+            if (pos !== undefined) {
+                dispatchEditorEvent(editor.view.dom, "editor:media-add-adjacent", {
+                    pos,
+                    direction: "bottom"
+                });
+            }
+        });
+
+        dom.appendChild(addLeft);
+        dom.appendChild(addRight);
+        dom.appendChild(addBottom);
 
         const sync = (target: ProseMirrorNode) => {
             currentNode = target;
@@ -439,8 +572,8 @@ export const createVideoNodeView = (): NodeViewRenderer => {
                 typeof target.attrs["thumbnail"] === "string" ? target.attrs["thumbnail"] : "";
             const ratio =
                 typeof target.attrs["aspectRatio"] === "string" ? target.attrs["aspectRatio"] : "";
-            const cols = typeof target.attrs["cols"] === "number" ? target.attrs["cols"] : null;
-            const rows = typeof target.attrs["rows"] === "number" ? target.attrs["rows"] : null;
+            const cols = clampSpan(target.attrs["cols"], 1, 24);
+            const rows = clampSpan(target.attrs["rows"], 1, 24);
 
             const safeThumb = isSafeMediaUrl(thumbnail) ? thumbnail : "";
 
@@ -456,13 +589,10 @@ export const createVideoNodeView = (): NodeViewRenderer => {
 
             const inMosaic = isInsideMosaic(editor.state.doc, getPos());
 
+            ratioSelect.hidden = inMosaic;
             spanGroup.hidden = !inMosaic;
-            if (document.activeElement !== colsInput) {
-                colsInput.value = cols !== null ? String(cols) : "";
-            }
-            if (document.activeElement !== rowsInput) {
-                rowsInput.value = rows !== null ? String(rows) : "";
-            }
+            colsStepper.valueEl.textContent = `${cols}C`;
+            rowsStepper.valueEl.textContent = `${rows}F`;
         };
 
         sync(node);
@@ -539,31 +669,31 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
 
         actionsGroup.className = "editor-mosaic-actions";
 
-        const addImageBtn = createIconButton(
-            "ibm-image",
-            "Añadir imagen al mosaico",
-            "editor-nv-btn-primary",
-            () => {
-                const pos = getPos();
+        const addMediaBtn = document.createElement("button");
 
-                if (pos !== undefined) {
-                    dispatchEditorEvent(editor.view.dom, "editor:mosaic-add-image", { pos });
-                }
+        addMediaBtn.type = "button";
+        addMediaBtn.title = "Añadir multimedia al mosaico";
+        addMediaBtn.setAttribute("aria-label", "Añadir multimedia al mosaico");
+        addMediaBtn.className = "editor-nv-btn editor-nv-btn-primary editor-nv-btn-label";
+
+        const addIcon = document.createElement("i");
+
+        addIcon.className = "ibm-media-library";
+        const addText = document.createElement("span");
+
+        addText.textContent = "Multimedia";
+        addMediaBtn.appendChild(addIcon);
+        addMediaBtn.appendChild(addText);
+        addMediaBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+        addMediaBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const pos = getPos();
+
+            if (pos !== undefined) {
+                dispatchEditorEvent(editor.view.dom, "editor:mosaic-add-media", { pos });
             }
-        );
-
-        const addVideoBtn = createIconButton(
-            "ibm-video",
-            "Añadir vídeo al mosaico",
-            "editor-nv-btn-accent",
-            () => {
-                const pos = getPos();
-
-                if (pos !== undefined) {
-                    dispatchEditorEvent(editor.view.dom, "editor:mosaic-add-video", { pos });
-                }
-            }
-        );
+        });
 
         const deleteBtn = createIconButton(
             "ibm-trash-can",
@@ -585,8 +715,7 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
             }
         );
 
-        actionsGroup.appendChild(addImageBtn);
-        actionsGroup.appendChild(addVideoBtn);
+        actionsGroup.appendChild(addMediaBtn);
         actionsGroup.appendChild(deleteBtn);
 
         bar.appendChild(presetGroup);

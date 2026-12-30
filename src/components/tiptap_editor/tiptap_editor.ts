@@ -24,14 +24,14 @@ import {
     isSafeLinkUrl,
     isSafeMediaUrl
 } from "./extensions";
+import { insertMediaAdjacent, type AdjacentDirection } from "./mosaic_grid";
+import { MultimediaModal, type MultimediaSelection } from "./multimedia_modal";
 
-type ImagePickerMode = "insert" | "replace" | "mosaic-new" | "mosaic-add" | "video-thumb-edit";
-type VideoModalMode = "insert" | "mosaic-add" | "edit";
-
-interface FloatingPosition {
-    top: number;
-    left: number;
-}
+type MultimediaRequest =
+    | { kind: "insert" }
+    | { kind: "adjacent"; pos: number; direction: AdjacentDirection }
+    | { kind: "replace"; pos: number }
+    | { kind: "mosaic-add"; pos: number };
 
 interface SlashMenuState {
     query: string;
@@ -101,25 +101,11 @@ const SLASH_COMMANDS: SlashCommand[] = [
         keywords: ["separador", "linea", "divider", "hr"]
     },
     {
-        id: "image",
-        label: "Imagen",
-        description: "Desde la galería (WebP)",
-        icon: "ibm-image",
-        keywords: ["imagen", "foto", "image", "galeria"]
-    },
-    {
-        id: "video",
-        label: "Vídeo",
-        description: "YouTube o archivo de galería",
-        icon: "ibm-video",
-        keywords: ["video", "youtube", "pelicula"]
-    },
-    {
-        id: "mosaic",
-        label: "Mosaico",
-        description: "Rejilla de imágenes y vídeos",
-        icon: "ibm-grid",
-        keywords: ["mosaico", "galeria", "rejilla", "grid", "fotos"]
+        id: "multimedia",
+        label: "Multimedia",
+        description: "Imagen o vídeo (galería o URL)",
+        icon: "ibm-media-library",
+        keywords: ["multimedia", "imagen", "foto", "video", "youtube", "mosaico", "galeria"]
     }
 ];
 
@@ -139,16 +125,37 @@ const toDocJson = (content: unknown[]): JSONContent => {
     return { type: "doc", content: content as JSONContent[] };
 };
 
+const selectionToNodeJson = (selection: MultimediaSelection): JSONContent => {
+    if (selection.kind === "video") {
+        return {
+            type: "video",
+            attrs: {
+                src: selection.src,
+                title: selection.title,
+                thumbnail: selection.thumbnail
+            }
+        };
+    }
+
+    return {
+        type: "image",
+        attrs: {
+            src: selection.src,
+            caption: selection.caption
+        }
+    };
+};
+
 @Component({
     selector: "app-tiptap-editor",
-    imports: [ReactiveFormsModule, MediaPickerModal],
+    imports: [ReactiveFormsModule, MediaPickerModal, MultimediaModal],
     templateUrl: "tiptap_editor.html"
 })
 export class TiptapEditor implements OnDestroy {
     private readonly toast = inject(ToastService);
 
     readonly content = input<unknown[]>([]);
-    readonly placeholder = input("Escribe '/' para insertar un bloque o empieza a escribir...");
+    readonly placeholder = input("Escribe tu historia o usa '/' para insertar bloques...");
     readonly contentChange = output<unknown[]>();
 
     private readonly editorSurface =
@@ -158,18 +165,18 @@ export class TiptapEditor implements OnDestroy {
     private readonly editorTick = signal(0);
 
     private lastEmittedRef: unknown[] | null = null;
-    private targetNodePos: number | null = null;
     private eventCleanups: Array<() => void> = [];
 
     readonly colors = CARBON_TEXT_COLORS;
 
     readonly colorMenuOpen = signal(false);
-    readonly imagePickerMode = signal<ImagePickerMode | null>(null);
-    readonly videoModalMode = signal<VideoModalMode | null>(null);
-    readonly videoPickerTarget = signal<"src" | "thumbnail" | null>(null);
+    readonly multimediaRequest = signal<MultimediaRequest | null>(null);
+    readonly videoEditPos = signal<number | null>(null);
+    readonly videoThumbPos = signal<number | null>(null);
+    readonly videoThumbPickerOpen = signal(false);
+    readonly videoEditThumbPickerOpen = signal(false);
     readonly linkModalOpen = signal(false);
 
-    readonly bubblePosition = signal<FloatingPosition | null>(null);
     readonly slashMenu = signal<SlashMenuState | null>(null);
     readonly slashSelectedIndex = signal(0);
     readonly hoveredBlock = signal<HoveredBlock | null>(null);
@@ -183,6 +190,25 @@ export class TiptapEditor implements OnDestroy {
         src: new FormControl("", { nonNullable: true, validators: [Validators.required] }),
         title: new FormControl("", { nonNullable: true }),
         thumbnail: new FormControl("", { nonNullable: true })
+    });
+
+    readonly multimediaModalTitle = computed(() => {
+        const req = this.multimediaRequest();
+
+        if (!req) return "Insertar multimedia";
+
+        switch (req.kind) {
+            case "adjacent":
+                if (req.direction === "left") return "Añadir columna a la izquierda";
+                if (req.direction === "right") return "Añadir columna a la derecha";
+                return "Añadir fila debajo";
+            case "replace":
+                return "Cambiar archivo multimedia";
+            case "mosaic-add":
+                return "Añadir al mosaico";
+            default:
+                return "Insertar multimedia";
+        }
     });
 
     readonly filteredSlashCommands = computed(() => {
@@ -235,18 +261,13 @@ export class TiptapEditor implements OnDestroy {
                 },
                 onTransaction: () => {
                     this.editorTick.update((tick) => tick + 1);
-                    this.syncBubbleToolbar();
                     this.syncSlashMenu();
                 },
                 onSelectionUpdate: () => {
                     this.editorTick.update((tick) => tick + 1);
-                    this.syncBubbleToolbar();
                     this.syncSlashMenu();
                 },
                 onBlur: () => {
-                    if (!this.colorMenuOpen() && !this.linkModalOpen()) {
-                        this.bubblePosition.set(null);
-                    }
                     this.slashMenu.set(null);
                 },
                 onUpdate: ({ editor }) => {
@@ -287,20 +308,24 @@ export class TiptapEditor implements OnDestroy {
 
     @HostListener("document:keydown.escape")
     onEscape(): void {
-        if (this.videoPickerTarget()) {
-            this.videoPickerTarget.set(null);
+        if (this.videoEditThumbPickerOpen()) {
+            this.videoEditThumbPickerOpen.set(false);
             return;
         }
-        if (this.imagePickerMode()) {
-            this.closeImagePicker();
+        if (this.videoThumbPickerOpen()) {
+            this.closeVideoThumbPicker();
+            return;
+        }
+        if (this.multimediaRequest()) {
+            this.multimediaRequest.set(null);
             return;
         }
         if (this.linkModalOpen()) {
             this.linkModalOpen.set(false);
             return;
         }
-        if (this.videoModalMode()) {
-            this.closeVideoModal();
+        if (this.videoEditPos() !== null) {
+            this.videoEditPos.set(null);
             return;
         }
         if (this.slashMenu()) {
@@ -315,9 +340,6 @@ export class TiptapEditor implements OnDestroy {
     @HostListener("window:scroll")
     @HostListener("window:resize")
     onViewportChange(): void {
-        if (this.bubblePosition()) {
-            this.syncBubbleToolbar();
-        }
         if (this.slashMenu()) {
             this.syncSlashMenu();
         }
@@ -333,7 +355,7 @@ export class TiptapEditor implements OnDestroy {
 
         if (!target) return;
 
-        if (target.closest(".editor-nv-bar, .editor-mosaic-bar")) {
+        if (target.closest(".editor-nv-bar, .editor-mosaic-bar, .editor-edge-add")) {
             return;
         }
 
@@ -471,28 +493,10 @@ export class TiptapEditor implements OnDestroy {
             case "horizontalRule":
                 instance.chain().focus().setHorizontalRule().run();
                 break;
-            case "image":
-                this.openImagePicker("insert");
-                break;
-            case "video":
-                this.openVideoModal("insert");
-                break;
-            case "mosaic":
-                this.openImagePicker("mosaic-new");
+            case "multimedia":
+                this.openMultimediaModal({ kind: "insert" });
                 break;
         }
-    }
-
-    insertHeadingBlock(): void {
-        const instance = this.editor();
-
-        if (!instance) return;
-
-        instance
-            .chain()
-            .focus()
-            .insertContent({ type: "heading", attrs: { level: 3 } })
-            .run();
     }
 
     isActive(name: string, attrs?: Record<string, unknown>): boolean {
@@ -615,129 +619,86 @@ export class TiptapEditor implements OnDestroy {
         this.editor()?.chain().focus().extendMarkRange("link").unsetLink().run();
     }
 
-    openImagePicker(mode: ImagePickerMode, pos?: number): void {
-        this.targetNodePos = pos ?? null;
-        this.imagePickerMode.set(mode);
+    openMultimediaModal(request: MultimediaRequest): void {
+        this.colorMenuOpen.set(false);
+        this.multimediaRequest.set(request);
     }
 
-    closeImagePicker(): void {
-        this.imagePickerMode.set(null);
-        this.targetNodePos = null;
-    }
+    onMultimediaSelected(selection: MultimediaSelection): void {
+        const request = this.multimediaRequest();
 
-    openVideoModal(
-        mode: VideoModalMode,
-        initial?: { pos?: number; src?: string; title?: string; thumbnail?: string }
-    ): void {
-        this.targetNodePos = initial?.pos ?? null;
-        this.videoForm.reset({
-            src: initial?.src ?? "",
-            title: initial?.title ?? "",
-            thumbnail: initial?.thumbnail ?? ""
-        });
-        this.videoModalMode.set(mode);
-    }
-
-    closeVideoModal(): void {
-        this.videoModalMode.set(null);
-        this.targetNodePos = null;
-    }
-
-    onImagePicked(media: Media): void {
-        const mode = this.imagePickerMode();
-        const pos = this.targetNodePos;
-
-        this.closeImagePicker();
+        this.multimediaRequest.set(null);
 
         const instance = this.editor();
 
-        if (!mode || !instance) return;
+        if (!request || !instance) return;
 
-        if (mode === "insert") {
-            instance
-                .chain()
-                .focus()
-                .insertContent({
-                    type: "image",
-                    attrs: {
-                        src: media.url,
-                        caption: media.alt ?? null
-                    }
-                })
-                .run();
+        const nodeJson = selectionToNodeJson(selection);
+
+        if (request.kind === "insert") {
+            instance.chain().focus().insertContent(nodeJson).run();
             return;
         }
 
-        if (mode === "replace" && pos !== null) {
-            this.updateNodeAt(pos, (attrs) => ({
-                ...attrs,
-                src: media.url,
-                caption: attrs["caption"] || media.alt || null
-            }));
+        if (request.kind === "adjacent") {
+            insertMediaAdjacent(instance, request.pos, request.direction, nodeJson);
             return;
         }
 
-        if (mode === "video-thumb-edit" && pos !== null) {
-            this.updateNodeAt(pos, (attrs) => ({
-                ...attrs,
-                thumbnail: media.url
-            }));
+        if (request.kind === "mosaic-add") {
+            this.appendNodeToMosaicAt(request.pos, nodeJson);
             return;
         }
 
-        if (mode === "mosaic-new") {
-            instance
-                .chain()
-                .focus()
-                .insertContent({
-                    type: "mosaic",
-                    attrs: { template: 2 },
-                    content: [
-                        {
-                            type: "image",
-                            attrs: {
-                                src: media.url,
-                                caption: media.alt ?? null
-                            }
-                        }
-                    ]
-                })
-                .run();
-            return;
-        }
+        if (request.kind === "replace") {
+            const target = instance.state.doc.nodeAt(request.pos);
 
-        if (mode === "mosaic-add" && pos !== null) {
-            this.appendNodeToMosaicAt(pos, {
-                type: "image",
-                attrs: {
-                    src: media.url,
-                    caption: media.alt ?? null
-                }
-            });
-        }
-    }
+            if (!target) return;
 
-    onVideoMediaPicked(media: Media): void {
-        const target = this.videoPickerTarget();
+            const preservedLayout = {
+                aspectRatio: target.attrs["aspectRatio"] ?? null,
+                cols: target.attrs["cols"] ?? null,
+                rows: target.attrs["rows"] ?? null
+            };
+            const mergedAttrs: Record<string, unknown> = {
+                ...(nodeJson.attrs ?? {}),
+                ...preservedLayout
+            };
 
-        this.videoPickerTarget.set(null);
-
-        if (target === "src") {
-            this.videoForm.controls.src.setValue(media.url);
-            if (!this.videoForm.controls.title.value && media.alt) {
-                this.videoForm.controls.title.setValue(media.alt);
+            if (
+                target.type.name === "image" &&
+                nodeJson.type === "image" &&
+                target.attrs["caption"]
+            ) {
+                mergedAttrs["caption"] = target.attrs["caption"];
             }
-        } else if (target === "thumbnail") {
-            this.videoForm.controls.thumbnail.setValue(media.url);
+
+            instance
+                .chain()
+                .focus()
+                .insertContentAt(
+                    { from: request.pos, to: request.pos + target.nodeSize },
+                    { ...nodeJson, attrs: mergedAttrs }
+                )
+                .run();
         }
     }
 
-    applyVideo(): void {
-        const mode = this.videoModalMode();
-        const pos = this.targetNodePos;
+    openVideoEditModal(pos: number, src: string, title: string, thumbnail: string): void {
+        this.videoForm.reset({ src, title, thumbnail });
+        this.videoEditPos.set(pos);
+    }
+
+    onVideoEditThumbPicked(media: Media): void {
+        this.videoEditThumbPickerOpen.set(false);
+        this.videoForm.controls.thumbnail.setValue(media.url);
+    }
+
+    applyVideoEdit(): void {
+        const pos = this.videoEditPos();
         const instance = this.editor();
 
-        if (!mode || !instance) return;
+        if (pos === null || !instance) return;
 
         const { src, title, thumbnail } = this.videoForm.getRawValue();
         const trimmedSrc = src.trim();
@@ -753,21 +714,31 @@ export class TiptapEditor implements OnDestroy {
             return;
         }
 
-        const attrs = {
+        this.updateNodeAt(pos, (current) => ({
+            ...current,
             src: trimmedSrc,
             title: title.trim() || null,
             thumbnail: trimmedThumb || null
-        };
+        }));
+        this.videoEditPos.set(null);
+    }
 
-        if (mode === "edit" && pos !== null) {
-            this.updateNodeAt(pos, (current) => ({ ...current, ...attrs }));
-        } else if (mode === "mosaic-add" && pos !== null) {
-            this.appendNodeToMosaicAt(pos, { type: "video", attrs });
-        } else {
-            instance.chain().focus().insertContent({ type: "video", attrs }).run();
-        }
+    closeVideoThumbPicker(): void {
+        this.videoThumbPickerOpen.set(false);
+        this.videoThumbPos.set(null);
+    }
 
-        this.closeVideoModal();
+    onVideoThumbPicked(media: Media): void {
+        const pos = this.videoThumbPos();
+
+        this.closeVideoThumbPicker();
+
+        if (pos === null) return;
+
+        this.updateNodeAt(pos, (attrs) => ({
+            ...attrs,
+            thumbnail: media.url
+        }));
     }
 
     private handleEditorKeyDown(event: KeyboardEvent): boolean {
@@ -810,38 +781,6 @@ export class TiptapEditor implements OnDestroy {
         }
 
         return false;
-    }
-
-    private syncBubbleToolbar(): void {
-        const instance = this.editor();
-
-        if (!instance || !instance.view) {
-            this.bubblePosition.set(null);
-            return;
-        }
-
-        const { selection } = instance.state;
-
-        if (selection.empty || selection instanceof NodeSelection) {
-            this.bubblePosition.set(null);
-            this.colorMenuOpen.set(false);
-            return;
-        }
-
-        try {
-            const start = instance.view.coordsAtPos(selection.from);
-            const end = instance.view.coordsAtPos(selection.to);
-            const centerX = (start.left + end.right) / 2;
-            const minX = 220;
-            const maxX = Math.max(minX, window.innerWidth - 220);
-            const left = Math.min(maxX, Math.max(minX, centerX));
-            const aboveTop = Math.min(start.top, end.top) - 48;
-            const top = aboveTop < 12 ? Math.max(start.bottom, end.bottom) + 8 : aboveTop;
-
-            this.bubblePosition.set({ top, left });
-        } catch {
-            this.bubblePosition.set(null);
-        }
     }
 
     private syncSlashMenu(): void {
@@ -912,38 +851,45 @@ export class TiptapEditor implements OnDestroy {
             this.eventCleanups.push(() => dom.removeEventListener(eventName, listener));
         };
 
-        listen("editor:image-replace", (detail) => {
+        listen("editor:media-add-adjacent", (detail) => {
+            const pos = detail["pos"];
+            const dir = detail["direction"];
+
+            if (
+                typeof pos === "number" &&
+                (dir === "left" || dir === "right" || dir === "bottom")
+            ) {
+                this.openMultimediaModal({ kind: "adjacent", pos, direction: dir });
+            }
+        });
+
+        listen("editor:media-replace", (detail) => {
             if (typeof detail["pos"] === "number") {
-                this.openImagePicker("replace", detail["pos"]);
+                this.openMultimediaModal({ kind: "replace", pos: detail["pos"] });
+            }
+        });
+
+        listen("editor:mosaic-add-media", (detail) => {
+            if (typeof detail["pos"] === "number") {
+                this.openMultimediaModal({ kind: "mosaic-add", pos: detail["pos"] });
             }
         });
 
         listen("editor:video-thumb", (detail) => {
             if (typeof detail["pos"] === "number") {
-                this.openImagePicker("video-thumb-edit", detail["pos"]);
+                this.videoThumbPos.set(detail["pos"]);
+                this.videoThumbPickerOpen.set(true);
             }
         });
 
         listen("editor:video-edit", (detail) => {
             if (typeof detail["pos"] === "number") {
-                this.openVideoModal("edit", {
-                    pos: detail["pos"],
-                    src: typeof detail["src"] === "string" ? detail["src"] : "",
-                    title: typeof detail["title"] === "string" ? detail["title"] : "",
-                    thumbnail: typeof detail["thumbnail"] === "string" ? detail["thumbnail"] : ""
-                });
-            }
-        });
-
-        listen("editor:mosaic-add-image", (detail) => {
-            if (typeof detail["pos"] === "number") {
-                this.openImagePicker("mosaic-add", detail["pos"]);
-            }
-        });
-
-        listen("editor:mosaic-add-video", (detail) => {
-            if (typeof detail["pos"] === "number") {
-                this.openVideoModal("mosaic-add", { pos: detail["pos"] });
+                this.openVideoEditModal(
+                    detail["pos"],
+                    typeof detail["src"] === "string" ? detail["src"] : "",
+                    typeof detail["title"] === "string" ? detail["title"] : "",
+                    typeof detail["thumbnail"] === "string" ? detail["thumbnail"] : ""
+                );
             }
         });
     }
