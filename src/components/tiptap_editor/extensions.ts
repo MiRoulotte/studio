@@ -5,7 +5,12 @@ import { Placeholder } from "@tiptap/extensions";
 import { NodeSelection, Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { clampSpan, deleteMediaNode } from "./mosaic_grid";
-import { createImageNodeView, createMosaicNodeView, createVideoNodeView } from "./node_views";
+import {
+    createImageNodeView,
+    createMosaicNodeView,
+    createMosaicSlotNodeView,
+    createVideoNodeView
+} from "./node_views";
 
 export interface TiptapMark {
     type: string;
@@ -439,10 +444,53 @@ export const VideoBlock = Node.create({
     }
 });
 
+export const MosaicSlot = Node.create({
+    name: "mosaicSlot",
+    atom: true,
+    selectable: true,
+    draggable: false,
+
+    parseHTML() {
+        return [{ tag: 'div[data-type="mosaic-slot"]' }];
+    },
+
+    renderHTML({ HTMLAttributes }) {
+        return [
+            "div",
+            mergeAttributes(HTMLAttributes, {
+                "data-type": "mosaic-slot",
+                class: "editor-mosaic-slot"
+            })
+        ];
+    },
+
+    addKeyboardShortcuts() {
+        const handleDelete = () => {
+            const { selection } = this.editor.state;
+
+            if (selection instanceof NodeSelection && selection.node.type.name === this.name) {
+                deleteMediaNode(this.editor, selection.from);
+                return true;
+            }
+
+            return false;
+        };
+
+        return {
+            Backspace: handleDelete,
+            Delete: handleDelete
+        };
+    },
+
+    addNodeView() {
+        return createMosaicSlotNodeView();
+    }
+});
+
 export const MosaicBlock = Node.create({
     name: "mosaic",
     group: "block",
-    content: "(image | video)+",
+    content: "(image | video | mosaicSlot)+",
     defining: true,
     isolating: true,
     selectable: true,
@@ -501,7 +549,17 @@ export const MosaicBlock = Node.create({
 
                     newState.doc.forEach((node, offset) => {
                         if (node.type.name === "mosaic") {
-                            if (node.childCount === 0) {
+                            let realCount = 0;
+
+                            for (let i = 0; i < node.childCount; i += 1) {
+                                const childType = node.child(i).type.name;
+
+                                if (childType === "image" || childType === "video") {
+                                    realCount += 1;
+                                }
+                            }
+
+                            if (realCount === 0) {
                                 ops.push(() => {
                                     tr.delete(offset, offset + node.nodeSize);
                                 });
@@ -528,25 +586,28 @@ export const MosaicBlock = Node.create({
                             for (let i = 0; i < node.childCount; i += 1) {
                                 const child = node.child(i);
                                 const pos = childOffset;
-                                const rawCols = child.attrs["cols"];
-                                const hasRatio = child.attrs["aspectRatio"] !== null;
-                                const colsTooWide =
-                                    typeof rawCols === "number" && rawCols > template;
 
-                                if (hasRatio || colsTooWide) {
-                                    const nextAttrs = {
-                                        ...child.attrs,
-                                        aspectRatio: null,
-                                        cols: colsTooWide
-                                            ? template === 1
-                                                ? null
-                                                : template
-                                            : rawCols
-                                    };
+                                if (child.type.name === "image" || child.type.name === "video") {
+                                    const rawCols = child.attrs["cols"];
+                                    const hasRatio = child.attrs["aspectRatio"] !== null;
+                                    const colsTooWide =
+                                        typeof rawCols === "number" && rawCols > template;
 
-                                    ops.push(() => {
-                                        tr.setNodeMarkup(pos, undefined, nextAttrs);
-                                    });
+                                    if (hasRatio || colsTooWide) {
+                                        const nextAttrs = {
+                                            ...child.attrs,
+                                            aspectRatio: null,
+                                            cols: colsTooWide
+                                                ? template === 1
+                                                    ? null
+                                                    : template
+                                                : rawCols
+                                        };
+
+                                        ops.push(() => {
+                                            tr.setNodeMarkup(pos, undefined, nextAttrs);
+                                        });
+                                    }
                                 }
 
                                 childOffset += child.nodeSize;
@@ -609,5 +670,6 @@ export const createEditorExtensions = (placeholderText?: string): AnyExtension[]
     }),
     ImageBlock,
     VideoBlock,
+    MosaicSlot,
     MosaicBlock
 ];

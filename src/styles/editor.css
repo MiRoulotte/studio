@@ -280,23 +280,6 @@
     background-color: var(--color-muted-hover);
 }
 
-.editor-nv-span {
-    outline: 0;
-    background-color: var(--color-muted);
-    padding: 0 0.25rem;
-    width: 2.75rem;
-    height: 2.25rem;
-    color: var(--color-foreground);
-    font-size: 0.75rem;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-}
-
-.editor-nv-span:hover,
-.editor-nv-span:focus {
-    background-color: var(--color-muted-hover);
-}
-
 .editor-nv-btn {
     display: inline-flex;
     justify-content: center;
@@ -536,16 +519,6 @@
     background-color: light-dark(var(--color-red-10-hover), var(--color-red-90-hover));
 }
 
-.editor-nv-preset {
-    padding-inline: 0.5rem;
-    font-variant-numeric: tabular-nums;
-}
-
-.editor-nv-preset.is-active {
-    background-color: var(--color-primary);
-    color: var(--color-primary-foreground);
-}
-
 /* Image Block (mirrors blog/src/components/shared/Image/Image.astro) */
 .tiptap-canvas .editor-image {
     display: flex;
@@ -655,72 +628,27 @@
     margin-bottom: calc(var(--space) * 2);
 }
 
-.editor-mosaic-bar {
-    display: flex;
-    position: absolute;
-    right: 0;
-    bottom: 100%;
-    left: 0;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0;
-    opacity: 0;
-    z-index: 15;
-    transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1);
-    background-color: var(--color-muted);
-    min-height: 2.25rem;
-    pointer-events: none;
-}
-
-.editor-mosaic-wrap:hover > .editor-mosaic-bar,
-.editor-mosaic-wrap:focus-within > .editor-mosaic-bar,
-.editor-mosaic-wrap.ProseMirror-selectednode > .editor-mosaic-bar {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.editor-mosaic-presets,
-.editor-mosaic-actions {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0;
-}
-
-.editor-mosaic-label {
-    padding-inline: 0.75rem;
-    color: var(--color-muted-foreground-variant);
-    font-size: 0.75rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.editor-mosaic-stage {
-    position: relative;
-    container-type: inline-size;
-    width: 100%;
-}
-
-.editor-mosaic-grid,
-.editor-mosaic-slots {
+.editor-mosaic-grid {
     display: grid;
     grid-template-columns: repeat(var(--mosaic-cols, 2), minmax(0, 1fr));
     grid-auto-rows: calc(
         (100cqi - (var(--space) * 4 * (var(--mosaic-cols, 2) - 1))) / var(--mosaic-cols, 2)
     );
     gap: calc(var(--space) * 4);
+    container-type: inline-size;
     width: 100%;
 }
 
-.editor-mosaic-slots {
-    position: absolute;
-    z-index: 5;
-    inset: 0;
-    pointer-events: none;
+.editor-mosaic-slot {
+    position: relative;
+    background-color: var(--color-muted);
+    width: 100%;
+    height: 100%;
+    min-height: 4rem;
+    user-select: none;
 }
 
-.editor-mosaic-empty-slot {
+.editor-mosaic-slot-add {
     display: flex;
     justify-content: center;
     align-items: center;
@@ -729,25 +657,63 @@
         color 150ms cubic-bezier(0.4, 0, 0.2, 1);
     cursor: pointer;
     border: 0;
-    background-color: var(--color-muted);
+    background-color: transparent;
     padding: 0;
     width: 100%;
     height: 100%;
-    pointer-events: auto;
     color: var(--color-muted-foreground-variant);
 }
 
-.editor-mosaic-empty-slot i {
+.editor-mosaic-slot-add i {
     font-style: normal;
     font-size: 1.5rem;
     line-height: 1;
     font-family: var(--font-icon);
 }
 
-.editor-mosaic-empty-slot:hover,
-.editor-mosaic-empty-slot:focus-visible {
+.editor-mosaic-slot-add:hover,
+.editor-mosaic-slot-add:focus-visible {
     background-color: var(--color-accent);
     color: var(--color-accent-foreground);
+}
+
+.editor-mosaic-slot-remove {
+    display: inline-flex;
+    position: absolute;
+    top: 0;
+    right: 0;
+    justify-content: center;
+    align-items: center;
+    opacity: 0;
+    transition:
+        opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        background-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    cursor: pointer;
+    border: 0;
+    background-color: var(--color-muted-hover);
+    padding: 0;
+    width: 2rem;
+    height: 2rem;
+    color: var(--color-foreground-variant);
+}
+
+.editor-mosaic-slot-remove i {
+    font-style: normal;
+    font-size: 1rem;
+    line-height: 1;
+    font-family: var(--font-icon);
+}
+
+.editor-mosaic-slot:hover .editor-mosaic-slot-remove,
+.editor-mosaic-slot:focus-within .editor-mosaic-slot-remove,
+.editor-mosaic-slot.ProseMirror-selectednode .editor-mosaic-slot-remove {
+    opacity: 1;
+}
+
+.editor-mosaic-slot-remove:hover {
+    background-color: light-dark(var(--color-red-10), var(--color-red-90));
+    color: light-dark(var(--color-red-60), var(--color-red-40));
 }
 
 .editor-mosaic-grid > .editor-image,

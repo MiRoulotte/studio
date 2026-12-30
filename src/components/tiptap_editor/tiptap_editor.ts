@@ -23,20 +23,11 @@ import {
     isSafeLinkUrl,
     isSafeMediaUrl
 } from "./extensions";
-import {
-    insertMosaicEdge,
-    insertMosaicSlot,
-    insertStandaloneAdjacent,
-    type AdjacentDirection
-} from "./mosaic_grid";
+import { sanitizeContentForExport } from "./mosaic_grid";
 import { MultimediaModal, type MultimediaSelection } from "./multimedia_modal";
 
 type MultimediaRequest =
-    | { kind: "insert" }
-    | { kind: "standalone-adjacent"; pos: number; direction: AdjacentDirection }
-    | { kind: "mosaic-edge"; pos: number; direction: AdjacentDirection }
-    | { kind: "mosaic-slot"; pos: number; row: number; col: number }
-    | { kind: "replace"; pos: number };
+    { kind: "insert" } | { kind: "fill-slot"; pos: number } | { kind: "replace"; pos: number };
 
 const isSingleEmptyParagraph = (nodes: JSONContent[]): boolean => {
     if (nodes.length !== 1) return false;
@@ -120,19 +111,7 @@ export class TiptapEditor implements OnDestroy {
 
         if (!req) return "Insertar multimedia";
 
-        switch (req.kind) {
-            case "standalone-adjacent":
-            case "mosaic-edge":
-                if (req.direction === "left") return "Añadir columna a la izquierda";
-                if (req.direction === "right") return "Añadir columna a la derecha";
-                return "Añadir fila debajo";
-            case "mosaic-slot":
-                return "Añadir al mosaico";
-            case "replace":
-                return "Cambiar archivo multimedia";
-            default:
-                return "Insertar multimedia";
-        }
+        return req.kind === "replace" ? "Cambiar archivo multimedia" : "Insertar multimedia";
     });
 
     readonly activeColor = computed<string | null>(() => {
@@ -173,8 +152,8 @@ export class TiptapEditor implements OnDestroy {
                 },
                 onUpdate: ({ editor }) => {
                     this.editorTick.update((tick) => tick + 1);
-                    const nodes = editor.getJSON().content ?? [];
-                    const emitted: unknown[] = isSingleEmptyParagraph(nodes) ? [] : nodes;
+                    const sanitized = sanitizeContentForExport(editor.getJSON().content ?? []);
+                    const emitted: unknown[] = isSingleEmptyParagraph(sanitized) ? [] : sanitized;
 
                     this.lastEmittedRef = emitted;
                     this.contentChange.emit(emitted);
@@ -374,18 +353,16 @@ export class TiptapEditor implements OnDestroy {
             return;
         }
 
-        if (request.kind === "standalone-adjacent") {
-            insertStandaloneAdjacent(instance, request.pos, request.direction, nodeJson);
-            return;
-        }
+        if (request.kind === "fill-slot") {
+            const target = instance.state.doc.nodeAt(request.pos);
 
-        if (request.kind === "mosaic-edge") {
-            insertMosaicEdge(instance, request.pos, request.direction, nodeJson);
-            return;
-        }
+            if (!target) return;
 
-        if (request.kind === "mosaic-slot") {
-            insertMosaicSlot(instance, request.pos, request.row, request.col, nodeJson);
+            instance
+                .chain()
+                .focus()
+                .insertContentAt({ from: request.pos, to: request.pos + target.nodeSize }, nodeJson)
+                .run();
             return;
         }
 
@@ -494,37 +471,9 @@ export class TiptapEditor implements OnDestroy {
             this.eventCleanups.push(() => dom.removeEventListener(eventName, listener));
         };
 
-        listen("editor:standalone-add-adjacent", (detail) => {
-            const pos = detail["pos"];
-            const dir = detail["direction"];
-
-            if (
-                typeof pos === "number" &&
-                (dir === "left" || dir === "right" || dir === "bottom")
-            ) {
-                this.openMultimediaModal({ kind: "standalone-adjacent", pos, direction: dir });
-            }
-        });
-
-        listen("editor:mosaic-edge-add", (detail) => {
-            const pos = detail["pos"];
-            const dir = detail["direction"];
-
-            if (
-                typeof pos === "number" &&
-                (dir === "left" || dir === "right" || dir === "bottom")
-            ) {
-                this.openMultimediaModal({ kind: "mosaic-edge", pos, direction: dir });
-            }
-        });
-
-        listen("editor:mosaic-slot-add", (detail) => {
-            const pos = detail["pos"];
-            const row = detail["row"];
-            const col = detail["col"];
-
-            if (typeof pos === "number" && typeof row === "number" && typeof col === "number") {
-                this.openMultimediaModal({ kind: "mosaic-slot", pos, row, col });
+        listen("editor:slot-fill", (detail) => {
+            if (typeof detail["pos"] === "number") {
+                this.openMultimediaModal({ kind: "fill-slot", pos: detail["pos"] });
             }
         });
 

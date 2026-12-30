@@ -2,13 +2,13 @@ import type { NodeViewRenderer } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { isSafeMediaUrl } from "./extensions";
 import {
+    addMosaicEmptyEdge,
+    addStandaloneEmptyEdge,
     clampSpan,
-    computeEmptyMosaicSlots,
-    setMediaSpan,
+    deleteMediaNode,
+    resizeMosaicItem,
     type AdjacentDirection
 } from "./mosaic_grid";
-
-const MOSAIC_PRESETS = [2, 3, 4, 6, 12] as const;
 
 const STANDALONE_RATIOS = [
     { value: "21/9", num: 21 / 9 },
@@ -83,42 +83,6 @@ const createEdgeAddButton = (
     return btn;
 };
 
-const createSpanInput = (
-    labelText: string,
-    title: string,
-    initialValue: number | null,
-    onChange: (value: number | null) => void
-): HTMLInputElement => {
-    const input = document.createElement("input");
-
-    input.type = "number";
-    input.min = "1";
-    input.max = "24";
-    input.placeholder = labelText;
-    input.title = title;
-    input.setAttribute("aria-label", title);
-    input.className = "editor-nv-span";
-    input.value = initialValue !== null ? String(initialValue) : "";
-    input.addEventListener("mousedown", (e) => e.stopPropagation());
-    input.addEventListener("click", (e) => e.stopPropagation());
-    input.addEventListener("input", () => {
-        const raw = input.value.trim();
-
-        if (!raw) {
-            onChange(null);
-            return;
-        }
-
-        const parsed = Number(raw);
-
-        if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 24) {
-            onChange(parsed);
-        }
-    });
-
-    return input;
-};
-
 const applyMediaLayoutClasses = (
     el: HTMLElement,
     baseClass: string,
@@ -144,7 +108,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean => {
 
     return Boolean(
         target.closest(
-            "button, input, select, option, label, .editor-nv-bar, .editor-edge-add, .editor-mosaic-bar, .editor-resize-handle, .editor-mosaic-empty-slot"
+            "button, input, select, option, label, .editor-nv-bar, .editor-edge-add, .editor-resize-handle, .editor-mosaic-slot-add, .editor-mosaic-slot-remove"
         )
     );
 };
@@ -332,7 +296,7 @@ const attachMediaResizeHandles = ({
                     badge.hidden = true;
 
                     if (previewCols !== startCols || previewRows !== startRows) {
-                        setMediaSpan(editor, getPos(), previewCols, previewRows);
+                        resizeMosaicItem(editor, getPos(), previewCols, previewRows);
                     } else {
                         applyMediaLayoutClasses(dom, baseClass, {
                             aspectRatio: null,
@@ -471,30 +435,21 @@ export const createImageNodeView = (): NodeViewRenderer => {
             const pos = getPos();
 
             if (pos !== undefined) {
-                dispatchEditorEvent(editor.view.dom, "editor:standalone-add-adjacent", {
-                    pos,
-                    direction: "left"
-                });
+                addStandaloneEmptyEdge(editor, pos, "left");
             }
         });
         const addRight = createEdgeAddButton("right", "Añadir columna a la derecha", () => {
             const pos = getPos();
 
             if (pos !== undefined) {
-                dispatchEditorEvent(editor.view.dom, "editor:standalone-add-adjacent", {
-                    pos,
-                    direction: "right"
-                });
+                addStandaloneEmptyEdge(editor, pos, "right");
             }
         });
         const addBottom = createEdgeAddButton("bottom", "Añadir fila debajo", () => {
             const pos = getPos();
 
             if (pos !== undefined) {
-                dispatchEditorEvent(editor.view.dom, "editor:standalone-add-adjacent", {
-                    pos,
-                    direction: "bottom"
-                });
+                addStandaloneEmptyEdge(editor, pos, "bottom");
             }
         });
 
@@ -654,30 +609,21 @@ export const createVideoNodeView = (): NodeViewRenderer => {
             const pos = getPos();
 
             if (pos !== undefined) {
-                dispatchEditorEvent(editor.view.dom, "editor:standalone-add-adjacent", {
-                    pos,
-                    direction: "left"
-                });
+                addStandaloneEmptyEdge(editor, pos, "left");
             }
         });
         const addRight = createEdgeAddButton("right", "Añadir columna a la derecha", () => {
             const pos = getPos();
 
             if (pos !== undefined) {
-                dispatchEditorEvent(editor.view.dom, "editor:standalone-add-adjacent", {
-                    pos,
-                    direction: "right"
-                });
+                addStandaloneEmptyEdge(editor, pos, "right");
             }
         });
         const addBottom = createEdgeAddButton("bottom", "Añadir fila debajo", () => {
             const pos = getPos();
 
             if (pos !== undefined) {
-                dispatchEditorEvent(editor.view.dom, "editor:standalone-add-adjacent", {
-                    pos,
-                    direction: "bottom"
-                });
+                addStandaloneEmptyEdge(editor, pos, "bottom");
             }
         });
 
@@ -737,6 +683,70 @@ export const createVideoNodeView = (): NodeViewRenderer => {
     };
 };
 
+export const createMosaicSlotNodeView = (): NodeViewRenderer => {
+    return ({ editor, getPos }) => {
+        const dom = document.createElement("div");
+
+        dom.setAttribute("data-type", "mosaic-slot");
+        dom.className = "editor-mosaic-slot";
+
+        const addBtn = document.createElement("button");
+
+        addBtn.type = "button";
+        addBtn.className = "editor-mosaic-slot-add";
+        addBtn.title = "Añadir multimedia";
+        addBtn.setAttribute("aria-label", "Añadir multimedia");
+        addBtn.setAttribute("contenteditable", "false");
+
+        const addIcon = document.createElement("i");
+
+        addIcon.className = "ibm-add";
+        addBtn.appendChild(addIcon);
+        addBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+        addBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const pos = getPos();
+
+            if (pos !== undefined) {
+                dispatchEditorEvent(editor.view.dom, "editor:slot-fill", { pos });
+            }
+        });
+
+        const removeBtn = document.createElement("button");
+
+        removeBtn.type = "button";
+        removeBtn.className = "editor-mosaic-slot-remove";
+        removeBtn.title = "Quitar hueco";
+        removeBtn.setAttribute("aria-label", "Quitar hueco");
+        removeBtn.setAttribute("contenteditable", "false");
+
+        const removeIcon = document.createElement("i");
+
+        removeIcon.className = "ibm-close";
+        removeBtn.appendChild(removeIcon);
+        removeBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+        removeBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            deleteMediaNode(editor, getPos());
+        });
+
+        dom.appendChild(addBtn);
+        dom.appendChild(removeBtn);
+
+        return {
+            dom,
+            stopEvent(event) {
+                return isInteractiveTarget(event.target);
+            },
+            ignoreMutation() {
+                return true;
+            }
+        };
+    };
+};
+
 export const createMosaicNodeView = (): NodeViewRenderer => {
     return ({ node, editor, getPos }) => {
         let currentNode = node;
@@ -746,98 +756,33 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
         dom.setAttribute("data-type", "mosaic");
         dom.className = "editor-mosaic-wrap";
 
-        const bar = document.createElement("div");
-
-        bar.className = "editor-mosaic-bar";
-        bar.setAttribute("contenteditable", "false");
-
-        const presetGroup = document.createElement("div");
-
-        presetGroup.className = "editor-mosaic-presets";
-
-        const label = document.createElement("span");
-
-        label.className = "editor-mosaic-label";
-        label.textContent = "Mosaico";
-        presetGroup.appendChild(label);
-
-        const presetButtons = new Map<number, HTMLButtonElement>();
-
-        for (const count of MOSAIC_PRESETS) {
-            const btn = document.createElement("button");
-
-            btn.type = "button";
-            btn.className = "editor-nv-btn editor-nv-preset";
-            btn.textContent = String(count);
-            btn.title = `${count} columnas`;
-            btn.addEventListener("mousedown", (e) => e.stopPropagation());
-            btn.addEventListener("click", (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                updateNodeAttrs(editor, getPos(), { template: count });
-            });
-            presetButtons.set(count, btn);
-            presetGroup.appendChild(btn);
-        }
-
-        const customCols = createSpanInput("1-24", "Columnas personalizadas (1-24)", 2, (val) => {
-            if (val !== null) {
-                updateNodeAttrs(editor, getPos(), { template: val });
-            }
-        });
-
-        presetGroup.appendChild(customCols);
-        bar.appendChild(presetGroup);
-
-        const stage = document.createElement("div");
-
-        stage.className = "editor-mosaic-stage";
-
         const contentDOM = document.createElement("div");
 
         contentDOM.className = "editor-mosaic-grid";
-
-        const slotsEl = document.createElement("div");
-
-        slotsEl.className = "editor-mosaic-slots";
-        slotsEl.setAttribute("contenteditable", "false");
-
-        stage.appendChild(contentDOM);
-        stage.appendChild(slotsEl);
 
         const addLeft = createEdgeAddButton("left", "Añadir columna a la izquierda", () => {
             const pos = getPos();
 
             if (pos !== undefined) {
-                dispatchEditorEvent(editor.view.dom, "editor:mosaic-edge-add", {
-                    pos,
-                    direction: "left"
-                });
+                addMosaicEmptyEdge(editor, pos, "left");
             }
         });
         const addRight = createEdgeAddButton("right", "Añadir columna a la derecha", () => {
             const pos = getPos();
 
             if (pos !== undefined) {
-                dispatchEditorEvent(editor.view.dom, "editor:mosaic-edge-add", {
-                    pos,
-                    direction: "right"
-                });
+                addMosaicEmptyEdge(editor, pos, "right");
             }
         });
         const addBottom = createEdgeAddButton("bottom", "Añadir fila debajo", () => {
             const pos = getPos();
 
             if (pos !== undefined) {
-                dispatchEditorEvent(editor.view.dom, "editor:mosaic-edge-add", {
-                    pos,
-                    direction: "bottom"
-                });
+                addMosaicEmptyEdge(editor, pos, "bottom");
             }
         });
 
-        dom.appendChild(bar);
-        dom.appendChild(stage);
+        dom.appendChild(contentDOM);
         dom.appendChild(addLeft);
         dom.appendChild(addRight);
         dom.appendChild(addBottom);
@@ -849,53 +794,6 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
 
             contentDOM.className = `editor-mosaic-grid template-${tpl}`;
             contentDOM.style.setProperty("--mosaic-cols", String(tpl));
-
-            slotsEl.className = `editor-mosaic-slots template-${tpl}`;
-            slotsEl.style.setProperty("--mosaic-cols", String(tpl));
-
-            for (const [count, btn] of presetButtons.entries()) {
-                btn.classList.toggle("is-active", count === tpl);
-            }
-
-            if (document.activeElement !== customCols) {
-                customCols.value = String(tpl);
-            }
-
-            slotsEl.textContent = "";
-            const emptySlots = computeEmptyMosaicSlots(target);
-
-            for (const slot of emptySlots) {
-                const slotBtn = document.createElement("button");
-
-                slotBtn.type = "button";
-                slotBtn.className = "editor-mosaic-empty-slot";
-                slotBtn.title = "Añadir multimedia aquí";
-                slotBtn.setAttribute("aria-label", "Añadir multimedia aquí");
-                slotBtn.style.gridRow = String(slot.row + 1);
-                slotBtn.style.gridColumn = String(slot.col + 1);
-
-                const icon = document.createElement("i");
-
-                icon.className = "ibm-add";
-                slotBtn.appendChild(icon);
-
-                slotBtn.addEventListener("mousedown", (e) => e.stopPropagation());
-                slotBtn.addEventListener("click", (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const pos = getPos();
-
-                    if (pos !== undefined) {
-                        dispatchEditorEvent(editor.view.dom, "editor:mosaic-slot-add", {
-                            pos,
-                            row: slot.row,
-                            col: slot.col
-                        });
-                    }
-                });
-
-                slotsEl.appendChild(slotBtn);
-            }
         };
 
         sync(node);
