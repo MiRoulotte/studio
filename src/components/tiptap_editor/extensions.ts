@@ -4,7 +4,7 @@ import { TextStyle } from "@tiptap/extension-text-style";
 import { Placeholder } from "@tiptap/extensions";
 import { NodeSelection, Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
-import { clampSpan, deleteMediaNode } from "./mosaic_grid";
+import { clampSpan, deleteMediaNode, swapMosaicItems } from "./mosaic_grid";
 import {
     createImageNodeView,
     createMosaicNodeView,
@@ -541,8 +541,201 @@ export const MosaicBlock = Node.create({
     },
 
     addProseMirrorPlugins() {
+        let dragState: { mosaicPos: number; fromIndex: number } | null = null;
+        let highlightedEl: HTMLElement | null = null;
+
+        const clearHighlight = () => {
+            if (highlightedEl) {
+                highlightedEl.classList.remove("is-drop-target");
+                highlightedEl = null;
+            }
+        };
+
+        const resolveMosaicChild = (
+            view: {
+                posAtDOM: (node: globalThis.Node, offset: number) => number;
+                state: { doc: import("@tiptap/pm/model").Node };
+            },
+            target: EventTarget | null
+        ): { mosaicPos: number; index: number; el: HTMLElement } | null => {
+            if (!(target instanceof HTMLElement)) return null;
+
+            const cell = target.closest(
+                ".editor-mosaic-grid > .editor-image, .editor-mosaic-grid > .editor-video, .editor-mosaic-grid > .editor-mosaic-slot"
+            ) as HTMLElement | null;
+
+            if (!cell) return null;
+
+            try {
+                const pos = view.posAtDOM(cell, 0);
+                const $pos = view.state.doc.resolve(pos);
+
+                if ($pos.parent.type.name === "mosaic") {
+                    return {
+                        mosaicPos: $pos.before($pos.depth),
+                        index: $pos.index($pos.depth),
+                        el: cell
+                    };
+                }
+
+                // posAtDOM can return the position directly before the atom node
+                const nodeAfter = $pos.nodeAfter;
+
+                if (
+                    nodeAfter &&
+                    (nodeAfter.type.name === "image" ||
+                        nodeAfter.type.name === "video" ||
+                        nodeAfter.type.name === "mosaicSlot") &&
+                    $pos.parent.type.name === "mosaic"
+                ) {
+                    return {
+                        mosaicPos: $pos.before($pos.depth),
+                        index: $pos.index($pos.depth),
+                        el: cell
+                    };
+                }
+
+                if ($pos.depth >= 1 && $pos.node($pos.depth).type.name !== "mosaic") {
+                    const parentGrid = cell.parentElement;
+
+                    if (!parentGrid) return null;
+                    const gridChildren = Array.from(parentGrid.children);
+                    const domIndex = gridChildren.indexOf(cell);
+
+                    if (domIndex < 0) return null;
+
+                    const gridPos = view.posAtDOM(parentGrid, 0);
+                    const $gridPos = view.state.doc.resolve(gridPos);
+
+                    if ($gridPos.parent.type.name === "mosaic") {
+                        return {
+                            mosaicPos: $gridPos.before($gridPos.depth),
+                            index: domIndex,
+                            el: cell
+                        };
+                    }
+                }
+            } catch {
+                return null;
+            }
+
+            return null;
+        };
+
         return [
             new Plugin({
+                props: {
+                    handleDOMEvents: {
+                        dragstart: (view, event) => {
+                            const info = resolveMosaicChild(view, event.target);
+
+                            if (!info) {
+                                dragState = null;
+                                return false;
+                            }
+
+                            const mosaicNode = view.state.doc.nodeAt(info.mosaicPos);
+                            const child = mosaicNode?.child(info.index);
+
+                            if (
+                                !child ||
+                                (child.type.name !== "image" && child.type.name !== "video")
+                            ) {
+                                dragState = null;
+                                return false;
+                            }
+
+                            dragState = { mosaicPos: info.mosaicPos, fromIndex: info.index };
+                            info.el.classList.add("is-dragging");
+
+                            if (event.dataTransfer) {
+                                event.dataTransfer.effectAllowed = "move";
+                                event.dataTransfer.setData(
+                                    "application/x-miroulotte-mosaic",
+                                    JSON.stringify(dragState)
+                                );
+                            }
+
+                            return false;
+                        },
+                        dragover: (view, event) => {
+                            if (!dragState) return false;
+
+                            const info = resolveMosaicChild(view, event.target);
+
+                            if (!info || info.mosaicPos !== dragState.mosaicPos) {
+                                clearHighlight();
+                                return false;
+                            }
+
+                            event.preventDefault();
+                            if (event.dataTransfer) {
+                                event.dataTransfer.dropEffect = "move";
+                            }
+
+                            if (info.index !== dragState.fromIndex) {
+                                if (highlightedEl !== info.el) {
+                                    clearHighlight();
+                                    highlightedEl = info.el;
+                                    highlightedEl.classList.add("is-drop-target");
+                                }
+                            } else {
+                                clearHighlight();
+                            }
+
+                            return true;
+                        },
+                        dragleave: (_view, event) => {
+                            if (
+                                highlightedEl &&
+                                event.relatedTarget instanceof globalThis.Node &&
+                                !highlightedEl.contains(event.relatedTarget)
+                            ) {
+                                clearHighlight();
+                            }
+                            return false;
+                        },
+                        drop: (view, event) => {
+                            const active = dragState;
+
+                            clearHighlight();
+                            dragState = null;
+                            view.dom
+                                .querySelectorAll(".is-dragging")
+                                .forEach((el) => el.classList.remove("is-dragging"));
+
+                            if (!active) return false;
+
+                            const info = resolveMosaicChild(view, event.target);
+
+                            if (!info || info.mosaicPos !== active.mosaicPos) {
+                                return false;
+                            }
+
+                            event.preventDefault();
+                            event.stopPropagation();
+
+                            if (info.index !== active.fromIndex) {
+                                swapMosaicItems(
+                                    this.editor,
+                                    active.mosaicPos,
+                                    active.fromIndex,
+                                    info.index
+                                );
+                            }
+
+                            return true;
+                        },
+                        dragend: (view) => {
+                            clearHighlight();
+                            dragState = null;
+                            view.dom
+                                .querySelectorAll(".is-dragging")
+                                .forEach((el) => el.classList.remove("is-dragging"));
+                            return false;
+                        }
+                    }
+                },
                 appendTransaction: (_transactions, _oldState, newState) => {
                     const ops: Array<() => void> = [];
                     const tr = newState.tr;
@@ -644,6 +837,10 @@ export const createEditorExtensions = (placeholderText?: string): AnyExtension[]
     StarterKit.configure({
         code: false,
         codeBlock: false,
+        dropcursor: {
+            color: "var(--color-accent)",
+            width: 3
+        },
         heading: { levels: [3] },
         link: {
             openOnClick: false,

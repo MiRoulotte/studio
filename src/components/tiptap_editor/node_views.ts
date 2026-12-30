@@ -5,9 +5,11 @@ import {
     addMosaicEmptyEdge,
     addStandaloneEmptyEdge,
     clampSpan,
+    computeResizeBounds,
     deleteMediaNode,
     resizeMosaicItem,
-    type AdjacentDirection
+    type AdjacentDirection,
+    type ResizeSide
 } from "./mosaic_grid";
 
 const STANDALONE_RATIOS = [
@@ -22,7 +24,20 @@ const STANDALONE_RATIOS = [
     { value: "9/21", num: 9 / 21 }
 ] as const;
 
-type ResizeAxis = "right" | "bottom" | "corner";
+const createDragGrip = (): HTMLDivElement => {
+    const grip = document.createElement("div");
+
+    grip.className = "editor-nv-grip";
+    grip.title = "Arrastra para mover";
+    grip.setAttribute("aria-label", "Arrastra para mover");
+
+    const icon = document.createElement("i");
+
+    icon.className = "ibm-draggable";
+    grip.appendChild(icon);
+
+    return grip;
+};
 
 const createIconButton = (
     iconClass: string,
@@ -214,10 +229,17 @@ const attachMediaResizeHandles = ({
     getPos,
     getCurrentNode
 }: ResizeHandlesOptions): {
+    leftHandle: HTMLDivElement;
     rightHandle: HTMLDivElement;
+    topHandle: HTMLDivElement;
     bottomHandle: HTMLDivElement;
-    cornerHandle: HTMLDivElement;
 } => {
+    const topHandle = document.createElement("div");
+
+    topHandle.className = "editor-resize-handle editor-resize-top";
+    topHandle.title = "Arrastra para redimensionar";
+    topHandle.setAttribute("contenteditable", "false");
+
     const rightHandle = document.createElement("div");
 
     rightHandle.className = "editor-resize-handle editor-resize-right";
@@ -230,11 +252,11 @@ const attachMediaResizeHandles = ({
     bottomHandle.title = "Arrastra para redimensionar";
     bottomHandle.setAttribute("contenteditable", "false");
 
-    const cornerHandle = document.createElement("div");
+    const leftHandle = document.createElement("div");
 
-    cornerHandle.className = "editor-resize-handle editor-resize-corner";
-    cornerHandle.title = "Arrastra para redimensionar";
-    cornerHandle.setAttribute("contenteditable", "false");
+    leftHandle.className = "editor-resize-handle editor-resize-left";
+    leftHandle.title = "Arrastra para cambiar columnas";
+    leftHandle.setAttribute("contenteditable", "false");
 
     const badge = document.createElement("div");
 
@@ -242,7 +264,7 @@ const attachMediaResizeHandles = ({
     badge.hidden = true;
     badge.setAttribute("contenteditable", "false");
 
-    const bindHandle = (handle: HTMLDivElement, axis: ResizeAxis) => {
+    const bindHandle = (handle: HTMLDivElement, side: ResizeSide) => {
         handle.addEventListener("mousedown", (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -279,6 +301,14 @@ const attachMediaResizeHandles = ({
                 const $pos = editor.state.doc.resolve(pos);
                 const mosaicNode = $pos.parent;
                 const template = clampSpan(mosaicNode.attrs["template"], 2, 24);
+                const bounds = computeResizeBounds(editor.state.doc, pos, side);
+
+                if (!bounds) {
+                    dom.classList.remove("is-resizing");
+                    badge.hidden = true;
+                    return;
+                }
+
                 const gridEl = dom.parentElement;
                 const gridRect = gridEl?.getBoundingClientRect();
                 const gap = gridEl ? parseFloat(getComputedStyle(gridEl).columnGap) || 0 : 0;
@@ -305,16 +335,25 @@ const attachMediaResizeHandles = ({
                     const dx = ev.clientX - startX;
                     const dy = ev.clientY - startY;
 
-                    if (axis === "right" || axis === "corner") {
+                    if (side === "right") {
                         previewCols = Math.min(
-                            template,
+                            bounds.maxCols,
                             Math.max(1, Math.round((startWidth + dx + gap) / step))
                         );
-                    }
-                    if (axis === "bottom" || axis === "corner") {
+                    } else if (side === "left") {
+                        previewCols = Math.min(
+                            bounds.maxCols,
+                            Math.max(1, Math.round((startWidth - dx + gap) / step))
+                        );
+                    } else if (side === "bottom") {
                         previewRows = Math.min(
-                            24,
+                            bounds.maxRows,
                             Math.max(1, Math.round((startHeight + dy + gap) / step))
+                        );
+                    } else if (side === "top") {
+                        previewRows = Math.min(
+                            bounds.maxRows,
+                            Math.max(1, Math.round((startHeight - dy + gap) / step))
                         );
                     }
 
@@ -334,8 +373,16 @@ const attachMediaResizeHandles = ({
                     dom.classList.remove("is-resizing");
                     badge.hidden = true;
 
-                    if (previewCols !== startCols || previewRows !== startRows) {
-                        resizeMosaicItem(editor, getPos(), previewCols, previewRows);
+                    const changed =
+                        side === "left" || side === "right"
+                            ? previewCols !== startCols
+                            : previewRows !== startRows;
+
+                    if (changed) {
+                        const targetSpan =
+                            side === "left" || side === "right" ? previewCols : previewRows;
+
+                        resizeMosaicItem(editor, getPos(), side, targetSpan);
                     } else {
                         applyMediaLayoutClasses(dom, baseClass, {
                             aspectRatio: ratioAttr,
@@ -362,7 +409,8 @@ const attachMediaResizeHandles = ({
 
                 const onMove = (ev: PointerEvent) => {
                     const dy = ev.clientY - startY;
-                    const targetHeight = Math.max(80, startHeight + dy);
+                    const delta = side === "top" ? -dy : dy;
+                    const targetHeight = Math.max(80, startHeight + delta);
                     const nextRatio = findClosestRatio(startWidth / targetHeight);
 
                     chosenRatio = nextRatio;
@@ -394,16 +442,18 @@ const attachMediaResizeHandles = ({
         });
     };
 
+    bindHandle(topHandle, "top");
     bindHandle(rightHandle, "right");
     bindHandle(bottomHandle, "bottom");
-    bindHandle(cornerHandle, "corner");
+    bindHandle(leftHandle, "left");
 
+    stage.appendChild(topHandle);
     stage.appendChild(rightHandle);
     stage.appendChild(bottomHandle);
-    stage.appendChild(cornerHandle);
+    stage.appendChild(leftHandle);
     stage.appendChild(badge);
 
-    return { rightHandle, bottomHandle, cornerHandle };
+    return { leftHandle, rightHandle, topHandle, bottomHandle };
 };
 
 export const createImageNodeView = (): NodeViewRenderer => {
@@ -457,12 +507,13 @@ export const createImageNodeView = (): NodeViewRenderer => {
             }
         );
 
+        bar.appendChild(createDragGrip());
         bar.appendChild(captionInput);
         bar.appendChild(ratioSelect);
         bar.appendChild(replaceBtn);
         stage.appendChild(bar);
 
-        const { rightHandle } = attachMediaResizeHandles({
+        const { leftHandle, rightHandle } = attachMediaResizeHandles({
             dom,
             stage,
             baseClass: "editor-image",
@@ -537,6 +588,7 @@ export const createImageNodeView = (): NodeViewRenderer => {
             addLeft.hidden = inMosaic;
             addRight.hidden = inMosaic;
             addBottom.hidden = inMosaic;
+            leftHandle.hidden = !inMosaic;
             rightHandle.hidden = !inMosaic;
         };
 
@@ -643,13 +695,14 @@ export const createVideoNodeView = (): NodeViewRenderer => {
             });
         });
 
+        bar.appendChild(createDragGrip());
         bar.appendChild(ratioSelect);
         bar.appendChild(spacer);
         bar.appendChild(thumbBtn);
         bar.appendChild(editBtn);
         stage.appendChild(bar);
 
-        const { rightHandle } = attachMediaResizeHandles({
+        const { leftHandle, rightHandle } = attachMediaResizeHandles({
             dom,
             stage,
             baseClass: "editor-video",
@@ -719,6 +772,7 @@ export const createVideoNodeView = (): NodeViewRenderer => {
             addLeft.hidden = inMosaic;
             addRight.hidden = inMosaic;
             addBottom.hidden = inMosaic;
+            leftHandle.hidden = !inMosaic;
             rightHandle.hidden = !inMosaic;
         };
 
