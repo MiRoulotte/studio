@@ -386,22 +386,32 @@
     color: var(--color-foreground);
 }
 
-.editor-edge-btn:hover:not(:disabled),
-.editor-edge-btn:focus-visible:not(:disabled) {
+.editor-edge-btn[hidden],
+.editor-edge-group[hidden] {
+    display: none;
+}
+
+.editor-edge-btn:hover,
+.editor-edge-btn:focus-visible {
     background-color: var(--color-accent);
     color: var(--color-accent-foreground);
 }
 
-.editor-edge-btn-remove:hover:not(:disabled),
-.editor-edge-btn-remove:focus-visible:not(:disabled) {
+.editor-edge-btn-remove:hover,
+.editor-edge-btn-remove:focus-visible {
     background-color: light-dark(var(--color-red-10), var(--color-red-90));
     color: light-dark(var(--color-red-60), var(--color-red-40));
 }
 
-.editor-edge-btn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-    color: var(--color-muted-foreground-variant);
+.editor-edge-group-left.is-single > .editor-edge-btn,
+.editor-edge-group-right.is-single > .editor-edge-btn {
+    width: 2rem;
+    height: 3.5rem;
+}
+
+.editor-edge-group-bottom.is-single > .editor-edge-btn {
+    width: 3.5rem;
+    height: 2rem;
 }
 
 .editor-edge-left {

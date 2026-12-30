@@ -4,6 +4,7 @@ import { ASPECT_RATIOS, isSafeMediaUrl } from "./extensions";
 import {
     addMosaicEmptyEdge,
     addStandaloneEmptyEdge,
+    canAddMosaicEdge,
     canRemoveMosaicEdge,
     clampSpan,
     computeResizeBounds,
@@ -229,10 +230,7 @@ const attachMediaResizeHandles = ({
     getPos,
     getCurrentNode
 }: ResizeHandlesOptions): {
-    leftHandle: HTMLDivElement;
-    rightHandle: HTMLDivElement;
-    topHandle: HTMLDivElement;
-    bottomHandle: HTMLDivElement;
+    syncVisibility: () => void;
 } => {
     const topHandle = document.createElement("div");
 
@@ -453,7 +451,47 @@ const attachMediaResizeHandles = ({
     stage.appendChild(leftHandle);
     stage.appendChild(badge);
 
-    return { leftHandle, rightHandle, topHandle, bottomHandle };
+    const syncVisibility = () => {
+        const pos = getPos();
+
+        if (pos === undefined || pos >= editor.state.doc.content.size) return;
+
+        let node: ProseMirrorNode | null = null;
+
+        try {
+            node = editor.state.doc.nodeAt(pos);
+        } catch {
+            return;
+        }
+        if (!node || node.type !== getCurrentNode().type) return;
+
+        const inMosaic = isInsideMosaic(editor.state.doc, pos);
+
+        if (!inMosaic) {
+            leftHandle.hidden = true;
+            rightHandle.hidden = true;
+            topHandle.hidden = false;
+            bottomHandle.hidden = false;
+            return;
+        }
+
+        const $pos = editor.state.doc.resolve(pos);
+        const template = clampSpan($pos.parent.attrs["template"], 2, 24);
+        const cols = clampSpan(node.attrs["cols"], 1, template);
+        const rows = clampSpan(node.attrs["rows"], 1, 24);
+
+        const topBounds = computeResizeBounds(editor.state.doc, pos, "top");
+        const rightBounds = computeResizeBounds(editor.state.doc, pos, "right");
+        const bottomBounds = computeResizeBounds(editor.state.doc, pos, "bottom");
+        const leftBounds = computeResizeBounds(editor.state.doc, pos, "left");
+
+        topHandle.hidden = !(topBounds && (topBounds.maxRows > rows || rows > 1));
+        bottomHandle.hidden = !(bottomBounds && (bottomBounds.maxRows > rows || rows > 1));
+        leftHandle.hidden = !(leftBounds && (leftBounds.maxCols > cols || cols > 1));
+        rightHandle.hidden = !(rightBounds && (rightBounds.maxCols > cols || cols > 1));
+    };
+
+    return { syncVisibility };
 };
 
 export const createImageNodeView = (): NodeViewRenderer => {
@@ -512,7 +550,7 @@ export const createImageNodeView = (): NodeViewRenderer => {
         bar.appendChild(replaceBtn);
         stage.appendChild(bar);
 
-        const { leftHandle, rightHandle } = attachMediaResizeHandles({
+        const { syncVisibility } = attachMediaResizeHandles({
             dom,
             stage,
             baseClass: "editor-image",
@@ -587,11 +625,11 @@ export const createImageNodeView = (): NodeViewRenderer => {
             addLeft.hidden = inMosaic;
             addRight.hidden = inMosaic;
             addBottom.hidden = inMosaic;
-            leftHandle.hidden = !inMosaic;
-            rightHandle.hidden = !inMosaic;
+            syncVisibility();
         };
 
         sync(node);
+        editor.on("transaction", syncVisibility);
 
         return {
             dom,
@@ -599,6 +637,9 @@ export const createImageNodeView = (): NodeViewRenderer => {
                 if (updatedNode.type !== currentNode.type) return false;
                 sync(updatedNode);
                 return true;
+            },
+            destroy() {
+                editor.off("transaction", syncVisibility);
             },
             stopEvent(event) {
                 return isInteractiveTarget(event.target);
@@ -700,7 +741,7 @@ export const createVideoNodeView = (): NodeViewRenderer => {
         bar.appendChild(editBtn);
         stage.appendChild(bar);
 
-        const { leftHandle, rightHandle } = attachMediaResizeHandles({
+        const { syncVisibility } = attachMediaResizeHandles({
             dom,
             stage,
             baseClass: "editor-video",
@@ -770,11 +811,11 @@ export const createVideoNodeView = (): NodeViewRenderer => {
             addLeft.hidden = inMosaic;
             addRight.hidden = inMosaic;
             addBottom.hidden = inMosaic;
-            leftHandle.hidden = !inMosaic;
-            rightHandle.hidden = !inMosaic;
+            syncVisibility();
         };
 
         sync(node);
+        editor.on("transaction", syncVisibility);
 
         return {
             dom,
@@ -782,6 +823,9 @@ export const createVideoNodeView = (): NodeViewRenderer => {
                 if (updatedNode.type !== currentNode.type) return false;
                 sync(updatedNode);
                 return true;
+            },
+            destroy() {
+                editor.off("transaction", syncVisibility);
             },
             stopEvent(event) {
                 return isInteractiveTarget(event.target);
@@ -854,7 +898,11 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
             direction: AdjacentDirection,
             addTitle: string,
             removeTitle: string
-        ): { group: HTMLDivElement; removeBtn: HTMLButtonElement } => {
+        ): {
+            group: HTMLDivElement;
+            addBtn: HTMLButtonElement;
+            removeBtn: HTMLButtonElement;
+        } => {
             const group = document.createElement("div");
 
             group.className = `editor-edge-group editor-edge-group-${direction}`;
@@ -867,6 +915,7 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
                     addMosaicEmptyEdge(editor, pos, direction);
                 }
             });
+            addBtn.classList.add("editor-edge-btn-add");
 
             const removeBtn = createEdgeActionButton("ibm-subtract", removeTitle, () => {
                 const pos = getPos();
@@ -880,7 +929,7 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
             group.appendChild(addBtn);
             group.appendChild(removeBtn);
 
-            return { group, removeBtn };
+            return { group, addBtn, removeBtn };
         };
 
         const left = createGroup(
@@ -896,6 +945,21 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
         dom.appendChild(right.group);
         dom.appendChild(bottom.group);
 
+        const syncGroup = (
+            ctrl: {
+                group: HTMLDivElement;
+                addBtn: HTMLButtonElement;
+                removeBtn: HTMLButtonElement;
+            },
+            canAdd: boolean,
+            canRemove: boolean
+        ) => {
+            ctrl.addBtn.hidden = !canAdd;
+            ctrl.removeBtn.hidden = !canRemove;
+            ctrl.group.hidden = !canAdd && !canRemove;
+            ctrl.group.classList.toggle("is-single", canAdd !== canRemove);
+        };
+
         const sync = (target: ProseMirrorNode) => {
             currentNode = target;
 
@@ -904,22 +968,17 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
             contentDOM.className = `editor-mosaic-grid template-${tpl}`;
             contentDOM.style.setProperty("--mosaic-cols", String(tpl));
 
-            const canLeft = canRemoveMosaicEdge(target, "left");
-            const canRight = canRemoveMosaicEdge(target, "right");
-            const canBottom = canRemoveMosaicEdge(target, "bottom");
-
-            left.removeBtn.disabled = !canLeft;
-            left.removeBtn.title = canLeft
-                ? "Quitar columna izquierda"
-                : "Vacía la columna izquierda antes de quitarla";
-            right.removeBtn.disabled = !canRight;
-            right.removeBtn.title = canRight
-                ? "Quitar columna derecha"
-                : "Vacía la columna derecha antes de quitarla";
-            bottom.removeBtn.disabled = !canBottom;
-            bottom.removeBtn.title = canBottom
-                ? "Quitar última fila"
-                : "Vacía la última fila antes de quitarla";
+            syncGroup(left, canAddMosaicEdge(target, "left"), canRemoveMosaicEdge(target, "left"));
+            syncGroup(
+                right,
+                canAddMosaicEdge(target, "right"),
+                canRemoveMosaicEdge(target, "right")
+            );
+            syncGroup(
+                bottom,
+                canAddMosaicEdge(target, "bottom"),
+                canRemoveMosaicEdge(target, "bottom")
+            );
         };
 
         sync(node);

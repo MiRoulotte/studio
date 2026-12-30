@@ -354,6 +354,7 @@ export const addMosaicEmptyEdge = (
             }
         }
     } else {
+        if (totalRows >= 24) return;
         nextChildren.push(...children);
 
         const lastRow = totalRows - 1;
@@ -389,6 +390,25 @@ export const addMosaicEmptyEdge = (
         .focus()
         .insertContentAt({ from: mosaicPos, to: mosaicPos + mosaicNode.nodeSize }, mosaicJson)
         .run();
+};
+
+export const canAddMosaicEdge = (
+    mosaicNode: ProseMirrorNode,
+    direction: AdjacentDirection
+): boolean => {
+    if (mosaicNode.type.name !== "mosaic") return false;
+
+    const template = clampSpan(mosaicNode.attrs["template"], 2, 24);
+
+    if (direction === "left" || direction === "right") {
+        return template < 24;
+    }
+
+    const children = readMosaicChildren(mosaicNode, template);
+    const placements = layoutMosaic(template, children);
+    const totalRows = placements.reduce((m, p) => Math.max(m, p.row + p.rows), 1);
+
+    return totalRows < 24;
 };
 
 export const canRemoveMosaicEdge = (
