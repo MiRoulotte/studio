@@ -3,6 +3,7 @@ import TextAlign from "@tiptap/extension-text-align";
 import { TextStyle } from "@tiptap/extension-text-style";
 import { Placeholder } from "@tiptap/extensions";
 import StarterKit from "@tiptap/starter-kit";
+import { createImageNodeView, createMosaicNodeView, createVideoNodeView } from "./node_views";
 
 export interface TiptapMark {
     type: string;
@@ -309,6 +310,10 @@ export const ImageBlock = Node.create({
         }
 
         return ["figure", figureAttrs, ...children] as any;
+    },
+
+    addNodeView() {
+        return createImageNodeView();
     }
 });
 
@@ -389,6 +394,10 @@ export const VideoBlock = Node.create({
         ]);
 
         return ["div", wrapperAttrs, ...children] as any;
+    },
+
+    addNodeView() {
+        return createVideoNodeView();
     }
 });
 
@@ -443,6 +452,10 @@ export const MosaicBlock = Node.create({
             }),
             0
         ];
+    },
+
+    addNodeView() {
+        return createMosaicNodeView();
     }
 });
 
