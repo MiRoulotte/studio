@@ -1,619 +1,559 @@
-<div class="flex w-full flex-col gap-2">
-    <div class="bg-muted sticky top-0 z-10 flex flex-wrap items-center gap-0">
-        @if (mode() === "edit") {
-        <button
-            type="button"
-            (click)="undo()"
-            [disabled]="!canUndo()"
-            title="Deshacer"
-            aria-label="Deshacer"
-            class="button button-fill-muted h-12 max-h-12 min-h-12 w-12 min-w-12 px-0">
-            <i class="ibm-undo"></i>
-        </button>
-        <button
-            type="button"
-            (click)="redo()"
-            [disabled]="!canRedo()"
-            title="Rehacer"
-            aria-label="Rehacer"
-            class="button button-fill-muted h-12 max-h-12 min-h-12 w-12 min-w-12 px-0">
-            <i class="ibm-redo"></i>
-        </button>
-
-        <button
-            type="button"
-            (click)="toggleHeading()"
-            title="Encabezado (H3)"
-            aria-label="Encabezado"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0 text-sm font-semibold"
-            [class.button-fill-primary]="isActive('heading', { level: 3 })"
-            [class.button-fill-muted]="!isActive('heading', { level: 3 })">
-            H3
-        </button>
-        <button
-            type="button"
-            (click)="setParagraph()"
-            title="Párrafo"
-            aria-label="Párrafo"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0 text-sm font-semibold"
-            [class.button-fill-primary]="isActive('paragraph')"
-            [class.button-fill-muted]="!isActive('paragraph')">
-            P
-        </button>
-        <button
-            type="button"
-            (click)="toggleBulletList()"
-            title="Lista con viñetas"
-            aria-label="Lista con viñetas"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isActive('bulletList')"
-            [class.button-fill-muted]="!isActive('bulletList')">
-            <i class="ibm-list-bulleted"></i>
-        </button>
-        <button
-            type="button"
-            (click)="toggleOrderedList()"
-            title="Lista numerada"
-            aria-label="Lista numerada"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isActive('orderedList')"
-            [class.button-fill-muted]="!isActive('orderedList')">
-            <i class="ibm-list-numbered"></i>
-        </button>
-        <button
-            type="button"
-            (click)="toggleBlockquote()"
-            title="Cita"
-            aria-label="Cita"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isActive('blockquote')"
-            [class.button-fill-muted]="!isActive('blockquote')">
-            <i class="ibm-quotes"></i>
-        </button>
-        <button
-            type="button"
-            (click)="insertHorizontalRule()"
-            title="Separador horizontal"
-            aria-label="Separador horizontal"
-            class="button button-fill-muted h-12 max-h-12 min-h-12 w-12 min-w-12 px-0">
-            <i class="ibm-horizontal-view"></i>
-        </button>
-
-        <button
-            type="button"
-            (click)="toggleBold()"
-            title="Negrita"
-            aria-label="Negrita"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isActive('bold')"
-            [class.button-fill-muted]="!isActive('bold')">
-            <i class="ibm-text-bold"></i>
-        </button>
-        <button
-            type="button"
-            (click)="toggleItalic()"
-            title="Cursiva"
-            aria-label="Cursiva"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isActive('italic')"
-            [class.button-fill-muted]="!isActive('italic')">
-            <i class="ibm-text-italic"></i>
-        </button>
-        <button
-            type="button"
-            (click)="toggleUnderline()"
-            title="Subrayado"
-            aria-label="Subrayado"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isActive('underline')"
-            [class.button-fill-muted]="!isActive('underline')">
-            <i class="ibm-text-underline"></i>
-        </button>
-        <button
-            type="button"
-            (click)="toggleStrike()"
-            title="Tachado"
-            aria-label="Tachado"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isActive('strike')"
-            [class.button-fill-muted]="!isActive('strike')">
-            <i class="ibm-text-strikethrough"></i>
-        </button>
-
-        <div class="relative">
+<div
+    #editorSurface
+    (mousemove)="onSurfaceMouseMove($event)"
+    (mouseleave)="onSurfaceMouseLeave()"
+    class="editor-surface relative flex w-full flex-col">
+    @if (bubblePosition(); as pos) {
+        <div
+            role="toolbar"
+            aria-label="Formato de texto"
+            (mousedown)="$event.preventDefault()"
+            [style.top.px]="pos.top"
+            [style.left.px]="pos.left"
+            class="bg-muted fixed z-40 flex -translate-x-1/2 flex-wrap items-center gap-0">
             <button
                 type="button"
-                (click)="colorMenuOpen.set(!colorMenuOpen())"
-                title="Color de texto"
-                aria-label="Color de texto"
-                [attr.aria-expanded]="colorMenuOpen()"
-                class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-                [class.button-fill-primary]="colorMenuOpen() || activeColor() !== null"
-                [class.button-fill-muted]="!colorMenuOpen() && activeColor() === null">
-                <i class="ibm-color-palette"></i>
-            </button>
-            @if (colorMenuOpen()) {
-            <div
-                class="bg-background absolute top-12 left-0 z-20 flex flex-col p-2"
-                role="menu"
-                aria-label="Colores IBM Carbon">
-                <div class="grid grid-cols-5 gap-1">
-                    @for (color of colors; track color.name) {
-                    <button
-                        type="button"
-                        (click)="applyColor(color.name)"
-                        [title]="color.label"
-                        [attr.aria-label]="color.label"
-                        class="h-8 w-8 cursor-pointer"
-                        [style.background-color]="color.cssVar"></button>
-                    }
-                </div>
-                <button
-                    type="button"
-                    (click)="clearColor()"
-                    class="button button-fill-muted mt-1 h-9 max-h-9 min-h-9 w-full px-3 text-xs">
-                    <span>Quitar color</span>
-                </button>
-            </div>
-            }
-        </div>
-
-        <button
-            type="button"
-            (click)="openLinkModal()"
-            title="Enlace"
-            aria-label="Insertar o editar enlace"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isActive('link')"
-            [class.button-fill-muted]="!isActive('link')">
-            <i class="ibm-link"></i>
-        </button>
-        @if (isActive("link")) {
-        <button
-            type="button"
-            (click)="unlink()"
-            title="Quitar enlace"
-            aria-label="Quitar enlace"
-            class="button button-fill-muted h-12 max-h-12 min-h-12 w-12 min-w-12 px-0">
-            <i class="ibm-unlink"></i>
-        </button>
-        }
-        <button
-            type="button"
-            (click)="clearFormatting()"
-            title="Limpiar formato"
-            aria-label="Limpiar formato"
-            class="button button-fill-muted h-12 max-h-12 min-h-12 w-12 min-w-12 px-0">
-            <i class="ibm-text-clear-format"></i>
-        </button>
-
-        <button
-            type="button"
-            (click)="setAlign('left')"
-            title="Alinear a la izquierda"
-            aria-label="Alinear a la izquierda"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isAligned('left')"
-            [class.button-fill-muted]="!isAligned('left')">
-            <i class="ibm-text-align-left"></i>
-        </button>
-        <button
-            type="button"
-            (click)="setAlign('center')"
-            title="Centrar"
-            aria-label="Centrar"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isAligned('center')"
-            [class.button-fill-muted]="!isAligned('center')">
-            <i class="ibm-text-align-center"></i>
-        </button>
-        <button
-            type="button"
-            (click)="setAlign('right')"
-            title="Alinear a la derecha"
-            aria-label="Alinear a la derecha"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isAligned('right')"
-            [class.button-fill-muted]="!isAligned('right')">
-            <i class="ibm-text-align-right"></i>
-        </button>
-        <button
-            type="button"
-            (click)="setAlign('justify')"
-            title="Justificar"
-            aria-label="Justificar"
-            class="button h-12 max-h-12 min-h-12 w-12 min-w-12 px-0"
-            [class.button-fill-primary]="isAligned('justify')"
-            [class.button-fill-muted]="!isAligned('justify')">
-            <i class="ibm-text-align-justify"></i>
-        </button>
-
-        <button
-            type="button"
-            (click)="openImagePicker('insert')"
-            title="Insertar imagen"
-            aria-label="Insertar imagen"
-            class="button button-fill-muted h-12 max-h-12 min-h-12 w-12 min-w-12 px-0">
-            <i class="ibm-image"></i>
-        </button>
-        <button
-            type="button"
-            (click)="openVideoModal('insert')"
-            title="Insertar vídeo"
-            aria-label="Insertar vídeo"
-            class="button button-fill-muted h-12 max-h-12 min-h-12 w-12 min-w-12 px-0">
-            <i class="ibm-video"></i>
-        </button>
-        <button
-            type="button"
-            (click)="openImagePicker('mosaic-new')"
-            title="Insertar mosaico"
-            aria-label="Insertar mosaico"
-            class="button button-fill-muted h-12 max-h-12 min-h-12 w-12 min-w-12 px-0">
-            <i class="ibm-grid"></i>
-        </button>
-        }
-
-        <div class="ml-auto flex items-center gap-0">
-            <button
-                type="button"
-                (click)="mode.set('edit')"
-                class="button h-12 max-h-12 min-h-12 px-4 text-sm"
-                [class.button-fill-primary]="mode() === 'edit'"
-                [class.button-fill-muted]="mode() !== 'edit'">
-                <span>Editor</span>
+                (click)="toggleHeading()"
+                title="Título (H3)"
+                aria-label="Título"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5 text-xs font-semibold"
+                [class.bg-blue-10]="isActive('heading', { level: 3 })"
+                [class.dark:bg-blue-90]="isActive('heading', { level: 3 })"
+                [class.text-accent]="isActive('heading', { level: 3 })"
+                [class.button-fill-muted]="!isActive('heading', { level: 3 })">
+                H3
             </button>
             <button
                 type="button"
-                (click)="mode.set('preview')"
-                class="button h-12 max-h-12 min-h-12 px-4 text-sm"
-                [class.button-fill-primary]="mode() === 'preview'"
-                [class.button-fill-muted]="mode() !== 'preview'">
-                <i class="ibm-view"></i>
-                <span>Vista previa</span>
+                (click)="setParagraph()"
+                title="Párrafo"
+                aria-label="Párrafo"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5 text-xs font-semibold"
+                [class.bg-blue-10]="isActive('paragraph')"
+                [class.dark:bg-blue-90]="isActive('paragraph')"
+                [class.text-accent]="isActive('paragraph')"
+                [class.button-fill-muted]="!isActive('paragraph')">
+                P
             </button>
-        </div>
-    </div>
+            <button
+                type="button"
+                (click)="toggleBulletList()"
+                title="Lista con viñetas"
+                aria-label="Lista con viñetas"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isActive('bulletList')"
+                [class.dark:bg-blue-90]="isActive('bulletList')"
+                [class.text-accent]="isActive('bulletList')"
+                [class.button-fill-muted]="!isActive('bulletList')">
+                <i class="ibm-list-bulleted"></i>
+            </button>
+            <button
+                type="button"
+                (click)="toggleOrderedList()"
+                title="Lista numerada"
+                aria-label="Lista numerada"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isActive('orderedList')"
+                [class.dark:bg-blue-90]="isActive('orderedList')"
+                [class.text-accent]="isActive('orderedList')"
+                [class.button-fill-muted]="!isActive('orderedList')">
+                <i class="ibm-list-numbered"></i>
+            </button>
+            <button
+                type="button"
+                (click)="toggleBlockquote()"
+                title="Cita"
+                aria-label="Cita"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isActive('blockquote')"
+                [class.dark:bg-blue-90]="isActive('blockquote')"
+                [class.text-accent]="isActive('blockquote')"
+                [class.button-fill-muted]="!isActive('blockquote')">
+                <i class="ibm-quotes"></i>
+            </button>
 
-    @if (mode() === "edit") { @if (selectionInfo(); as sel) { @if (sel.image || sel.video ||
-    sel.mosaic) {
-    <div class="bg-muted flex flex-col gap-3 p-4">
-        @if (sel.image; as imgSel) {
-        <div class="flex flex-wrap items-end gap-3">
-            <label class="min-w-48 flex-1">
-                Pie de foto / alt
-                <input
-                    type="text"
-                    [value]="imgSel.caption"
-                    (input)="updateSelectedImageAttr('caption', $any($event.target).value)"
-                    placeholder="Descripción de la imagen"
-                    class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
-            </label>
-            <label class="w-32">
-                Proporción
-                <select
-                    [value]="imgSel.aspectRatio"
-                    (change)="updateSelectedImageAttr('aspectRatio', $any($event.target).value)"
-                    class="bg-background hover:bg-background-hover focus:bg-background-hover border-b-border hover:border-b-border-hover focus:border-b-primary-hover text-normal text-foreground h-14 w-full border-b px-3 outline-0 transition-colors">
-                    <option value="">Auto</option>
-                    @for (ratio of aspectRatios; track ratio) {
-                    <option [value]="ratio">{{ ratio }}</option>
-                    }
-                </select>
-            </label>
-            @if (sel.mosaic) {
-            <label class="w-24">
-                Columnas
-                <input
-                    type="number"
-                    min="1"
-                    max="24"
-                    [value]="imgSel.cols ?? ''"
-                    (input)="updateSelectedImageAttr('cols', $any($event.target).value)"
-                    placeholder="Auto"
-                    class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
-            </label>
-            <label class="w-24">
-                Filas
-                <input
-                    type="number"
-                    min="1"
-                    max="24"
-                    [value]="imgSel.rows ?? ''"
-                    (input)="updateSelectedImageAttr('rows', $any($event.target).value)"
-                    placeholder="Auto"
-                    class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
-            </label>
-            }
-            <div class="flex shrink-0 items-center gap-0">
+            <div class="bg-muted-hover h-10 w-0.5 shrink-0"></div>
+
+            <button
+                type="button"
+                (click)="toggleBold()"
+                title="Negrita"
+                aria-label="Negrita"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isActive('bold')"
+                [class.dark:bg-blue-90]="isActive('bold')"
+                [class.text-accent]="isActive('bold')"
+                [class.button-fill-muted]="!isActive('bold')">
+                <i class="ibm-text-bold"></i>
+            </button>
+            <button
+                type="button"
+                (click)="toggleItalic()"
+                title="Cursiva"
+                aria-label="Cursiva"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isActive('italic')"
+                [class.dark:bg-blue-90]="isActive('italic')"
+                [class.text-accent]="isActive('italic')"
+                [class.button-fill-muted]="!isActive('italic')">
+                <i class="ibm-text-italic"></i>
+            </button>
+            <button
+                type="button"
+                (click)="toggleUnderline()"
+                title="Subrayado"
+                aria-label="Subrayado"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isActive('underline')"
+                [class.dark:bg-blue-90]="isActive('underline')"
+                [class.text-accent]="isActive('underline')"
+                [class.button-fill-muted]="!isActive('underline')">
+                <i class="ibm-text-underline"></i>
+            </button>
+            <button
+                type="button"
+                (click)="toggleStrike()"
+                title="Tachado"
+                aria-label="Tachado"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isActive('strike')"
+                [class.dark:bg-blue-90]="isActive('strike')"
+                [class.text-accent]="isActive('strike')"
+                [class.button-fill-muted]="!isActive('strike')">
+                <i class="ibm-text-strikethrough"></i>
+            </button>
+
+            <div class="relative">
                 <button
                     type="button"
-                    (click)="openImagePicker('replace')"
-                    class="button button-fill-primary">
-                    <i class="ibm-image"></i>
-                    <span>Cambiar</span>
+                    (click)="colorMenuOpen.set(!colorMenuOpen())"
+                    title="Color de texto"
+                    aria-label="Color de texto"
+                    [attr.aria-expanded]="colorMenuOpen()"
+                    class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                    [class.bg-blue-10]="colorMenuOpen() || activeColor() !== null"
+                    [class.dark:bg-blue-90]="colorMenuOpen() || activeColor() !== null"
+                    [class.text-accent]="colorMenuOpen() || activeColor() !== null"
+                    [class.button-fill-muted]="!colorMenuOpen() && activeColor() === null">
+                    <i class="ibm-color-palette"></i>
                 </button>
-                <button
-                    type="button"
-                    (click)="deleteSelectedNode()"
-                    title="Eliminar imagen"
-                    aria-label="Eliminar imagen"
-                    class="button button-fill-destructive bg-red-10 hover:bg-red-10-hover text-red-60 dark:bg-red-90 dark:hover:bg-red-90-hover dark:text-red-40">
-                    <i class="ibm-trash-can"></i>
-                </button>
-            </div>
-        </div>
-        } @if (sel.video; as vidSel) {
-        <div class="flex flex-wrap items-end gap-3">
-            <label class="min-w-56 flex-1">
-                URL del vídeo
-                <input
-                    type="url"
-                    [value]="vidSel.src"
-                    (input)="updateSelectedVideoAttr('src', $any($event.target).value)"
-                    class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
-            </label>
-            <label class="min-w-48 flex-1">
-                Título
-                <input
-                    type="text"
-                    [value]="vidSel.title"
-                    (input)="updateSelectedVideoAttr('title', $any($event.target).value)"
-                    class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
-            </label>
-            <label class="w-32">
-                Proporción
-                <select
-                    [value]="vidSel.aspectRatio"
-                    (change)="updateSelectedVideoAttr('aspectRatio', $any($event.target).value)"
-                    class="bg-background hover:bg-background-hover focus:bg-background-hover border-b-border hover:border-b-border-hover focus:border-b-primary-hover text-normal text-foreground h-14 w-full border-b px-3 outline-0 transition-colors">
-                    <option value="">Auto</option>
-                    @for (ratio of aspectRatios; track ratio) {
-                    <option [value]="ratio">{{ ratio }}</option>
-                    }
-                </select>
-            </label>
-            @if (sel.mosaic) {
-            <label class="w-24">
-                Columnas
-                <input
-                    type="number"
-                    min="1"
-                    max="24"
-                    [value]="vidSel.cols ?? ''"
-                    (input)="updateSelectedVideoAttr('cols', $any($event.target).value)"
-                    placeholder="Auto"
-                    class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
-            </label>
-            <label class="w-24">
-                Filas
-                <input
-                    type="number"
-                    min="1"
-                    max="24"
-                    [value]="vidSel.rows ?? ''"
-                    (input)="updateSelectedVideoAttr('rows', $any($event.target).value)"
-                    placeholder="Auto"
-                    class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
-            </label>
-            }
-            <div class="flex shrink-0 items-center gap-0">
-                <button
-                    type="button"
-                    (click)="openImagePicker('video-thumb-edit')"
-                    class="button button-fill-primary">
-                    <i class="ibm-image"></i>
-                    <span>Miniatura</span>
-                </button>
-                @if (vidSel.thumbnail) {
-                <button
-                    type="button"
-                    (click)="updateSelectedVideoAttr('thumbnail', '')"
-                    title="Quitar miniatura"
-                    aria-label="Quitar miniatura"
-                    class="button button-fill-muted">
-                    <i class="ibm-close"></i>
-                </button>
+                @if (colorMenuOpen()) {
+                    <div
+                        class="bg-muted absolute top-10 left-0 z-50 flex flex-col p-2"
+                        role="menu"
+                        aria-label="Colores IBM Carbon">
+                        <div class="grid grid-cols-5 gap-1">
+                            @for (color of colors; track color.name) {
+                                <button
+                                    type="button"
+                                    (click)="applyColor(color.name)"
+                                    [title]="color.label"
+                                    [attr.aria-label]="color.label"
+                                    class="h-7 w-7 cursor-pointer"
+                                    [style.background-color]="color.cssVar"></button>
+                            }
+                        </div>
+                        <button
+                            type="button"
+                            (click)="clearColor()"
+                            class="button button-fill-muted mt-1 h-8 max-h-8 min-h-8 w-full px-2 text-xs">
+                            <span>Quitar color</span>
+                        </button>
+                    </div>
                 }
-                <button
-                    type="button"
-                    (click)="deleteSelectedNode()"
-                    title="Eliminar vídeo"
-                    aria-label="Eliminar vídeo"
-                    class="button button-fill-destructive bg-red-10 hover:bg-red-10-hover text-red-60 dark:bg-red-90 dark:hover:bg-red-90-hover dark:text-red-40">
-                    <i class="ibm-trash-can"></i>
-                </button>
-            </div>
-        </div>
-        } @if (sel.mosaic; as mosaicSel) {
-        <div class="flex flex-wrap items-end justify-between gap-3">
-            <div class="flex flex-wrap items-end gap-3">
-                <label class="w-36">
-                    Rejilla (columnas)
-                    <input
-                        type="number"
-                        min="1"
-                        max="24"
-                        [value]="mosaicSel.template"
-                        (input)="updateMosaicTemplate($any($event.target).value)"
-                        class="input bg-background! hover:bg-background-hover! focus:bg-background-hover!" />
-                </label>
-                <span class="text-label text-muted-foreground-variant pb-4">
-                    Mosaico · {{ mosaicSel.childCount }} {{ mosaicSel.childCount === 1 ? "elemento"
-                    : "elementos" }}
-                </span>
             </div>
 
-            <div class="flex shrink-0 flex-wrap items-center gap-0">
+            <button
+                type="button"
+                (click)="openLinkModal()"
+                title="Enlace"
+                aria-label="Insertar o editar enlace"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isActive('link')"
+                [class.dark:bg-blue-90]="isActive('link')"
+                [class.text-accent]="isActive('link')"
+                [class.button-fill-muted]="!isActive('link')">
+                <i class="ibm-link"></i>
+            </button>
+            @if (isActive("link")) {
                 <button
                     type="button"
-                    (click)="openImagePicker('mosaic-add')"
-                    class="button button-fill-primary">
-                    <i class="ibm-add-alt"></i>
-                    <span>Imagen</span>
+                    (click)="unlink()"
+                    title="Quitar enlace"
+                    aria-label="Quitar enlace"
+                    class="button button-fill-muted h-10 max-h-10 min-h-10 min-w-10 px-2.5">
+                    <i class="ibm-unlink"></i>
                 </button>
-                <button
-                    type="button"
-                    (click)="openVideoModal('mosaic-add')"
-                    class="button button-fill-accent bg-blue-10 hover:bg-blue-10-hover text-blue-60 dark:bg-blue-90 dark:hover:bg-blue-90-hover dark:text-blue-40">
-                    <i class="ibm-video"></i>
-                    <span>Vídeo</span>
-                </button>
-                <button
-                    type="button"
-                    (click)="deleteActiveMosaic()"
-                    title="Eliminar mosaico"
-                    aria-label="Eliminar mosaico"
-                    class="button button-fill-destructive bg-red-10 hover:bg-red-10-hover text-red-60 dark:bg-red-90 dark:hover:bg-red-90-hover dark:text-red-40">
-                    <i class="ibm-trash-can"></i>
-                </button>
-            </div>
-        </div>
-        }
-    </div>
-    } } }
+            }
+            <button
+                type="button"
+                (click)="clearFormatting()"
+                title="Limpiar formato"
+                aria-label="Limpiar formato"
+                class="button button-fill-muted h-10 max-h-10 min-h-10 min-w-10 px-2.5">
+                <i class="ibm-text-clear-format"></i>
+            </button>
 
-    <div class="tiptap-canvas bg-muted/40 min-h-96" [class.hidden]="mode() !== 'edit'">
+            <div class="bg-muted-hover h-10 w-0.5 shrink-0"></div>
+
+            <button
+                type="button"
+                (click)="setAlign('left')"
+                title="Izquierda"
+                aria-label="Alinear a la izquierda"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isAligned('left')"
+                [class.dark:bg-blue-90]="isAligned('left')"
+                [class.text-accent]="isAligned('left')"
+                [class.button-fill-muted]="!isAligned('left')">
+                <i class="ibm-text-align-left"></i>
+            </button>
+            <button
+                type="button"
+                (click)="setAlign('center')"
+                title="Centrar"
+                aria-label="Centrar"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isAligned('center')"
+                [class.dark:bg-blue-90]="isAligned('center')"
+                [class.text-accent]="isAligned('center')"
+                [class.button-fill-muted]="!isAligned('center')">
+                <i class="ibm-text-align-center"></i>
+            </button>
+            <button
+                type="button"
+                (click)="setAlign('right')"
+                title="Derecha"
+                aria-label="Alinear a la derecha"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isAligned('right')"
+                [class.dark:bg-blue-90]="isAligned('right')"
+                [class.text-accent]="isAligned('right')"
+                [class.button-fill-muted]="!isAligned('right')">
+                <i class="ibm-text-align-right"></i>
+            </button>
+            <button
+                type="button"
+                (click)="setAlign('justify')"
+                title="Justificar"
+                aria-label="Justificar"
+                class="button h-10 max-h-10 min-h-10 min-w-10 px-2.5"
+                [class.bg-blue-10]="isAligned('justify')"
+                [class.dark:bg-blue-90]="isAligned('justify')"
+                [class.text-accent]="isAligned('justify')"
+                [class.button-fill-muted]="!isAligned('justify')">
+                <i class="ibm-text-align-justify"></i>
+            </button>
+        </div>
+    }
+
+    @if (hoveredBlock(); as block) {
+        <div
+            [style.top.px]="block.top"
+            (mousedown)="$event.preventDefault()"
+            class="bg-muted absolute top-0 left-0 z-20 hidden -translate-x-full flex-row items-center gap-0 pr-1 md:flex">
+            <button
+                type="button"
+                (click)="insertBlockAfter(block)"
+                title="Añadir bloque debajo"
+                aria-label="Añadir bloque debajo"
+                class="button button-fill-muted h-7 max-h-7 min-h-7 w-7 min-w-7 px-0">
+                <i class="ibm-add text-sm"></i>
+            </button>
+            <button
+                type="button"
+                [disabled]="block.index <= 0"
+                (click)="moveBlock(block, -1)"
+                title="Subir bloque"
+                aria-label="Subir bloque"
+                class="button button-fill-muted h-7 max-h-7 min-h-7 w-7 min-w-7 px-0">
+                <i class="ibm-chevron-up text-sm"></i>
+            </button>
+            <button
+                type="button"
+                [disabled]="block.index >= block.total - 1"
+                (click)="moveBlock(block, 1)"
+                title="Bajar bloque"
+                aria-label="Bajar bloque"
+                class="button button-fill-muted h-7 max-h-7 min-h-7 w-7 min-w-7 px-0">
+                <i class="ibm-chevron-down text-sm"></i>
+            </button>
+            <button
+                type="button"
+                (click)="deleteBlock(block)"
+                title="Eliminar bloque"
+                aria-label="Eliminar bloque"
+                class="button button-destructive h-7 max-h-7 min-h-7 w-7 min-w-7 px-0">
+                <i class="ibm-trash-can text-sm"></i>
+            </button>
+        </div>
+    }
+
+    <div class="tiptap-canvas w-full">
         <div #editorHost></div>
     </div>
 
-    @if (mode() === "preview") {
-    <div class="bg-background min-h-96 p-(--space-view)">
-        @if (previewNodes().length === 0) {
-        <p class="text-normal text-muted-foreground-variant">
-            Todavía no hay contenido para previsualizar.
-        </p>
-        } @else {
-        <app-content-preview [nodes]="previewNodes()" />
-        }
-    </div>
+    @if (slashMenu(); as slash) {
+        <div
+            role="listbox"
+            aria-label="Insertar bloque"
+            (mousedown)="$event.preventDefault()"
+            [style.top.px]="slash.top"
+            [style.left.px]="slash.left"
+            class="bg-muted fixed z-50 flex max-h-80 w-64 flex-col overflow-auto py-1">
+            @for (cmd of filteredSlashCommands(); track cmd.id; let idx = $index) {
+                <button
+                    type="button"
+                    role="option"
+                    [attr.aria-selected]="slashSelectedIndex() === idx"
+                    (mouseenter)="slashSelectedIndex.set(idx)"
+                    (click)="executeSlashCommand(cmd)"
+                    class="flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left transition-colors"
+                    [class.bg-primary]="slashSelectedIndex() === idx"
+                    [class.text-primary-foreground]="slashSelectedIndex() === idx"
+                    [class.hover:bg-muted-hover]="slashSelectedIndex() !== idx">
+                    <i
+                        class="icon shrink-0"
+                        [class]="cmd.icon"
+                        [class.text-primary-foreground]="slashSelectedIndex() === idx"></i>
+                    <div class="flex min-w-0 flex-col">
+                        <span
+                            class="text-caption font-semibold"
+                            [class.text-primary-foreground]="slashSelectedIndex() === idx">
+                            {{ cmd.label }}
+                        </span>
+                        <span
+                            class="text-label truncate"
+                            [class.text-primary-foreground]="slashSelectedIndex() === idx"
+                            [class.opacity-80]="slashSelectedIndex() === idx"
+                            [class.text-muted-foreground-variant]="slashSelectedIndex() !== idx">
+                            {{ cmd.description }}
+                        </span>
+                    </div>
+                </button>
+            } @empty {
+                <span class="text-label text-muted-foreground-variant px-3 py-3">
+                    No hay bloques que coincidan
+                </span>
+            }
+        </div>
     }
+
+    <div
+        class="bg-muted mt-8 flex flex-wrap items-center justify-between gap-2 px-(--space-view) py-2">
+        <div class="flex flex-wrap items-center gap-0">
+            <button
+                type="button"
+                (click)="insertHeadingBlock()"
+                title="Añadir título"
+                class="button button-fill-muted h-10 max-h-10 min-h-10 px-3 text-xs font-semibold">
+                + Título
+            </button>
+            <button
+                type="button"
+                (click)="openImagePicker('insert')"
+                title="Añadir imagen"
+                class="button button-fill-muted h-10 max-h-10 min-h-10 px-3 text-xs">
+                <i class="ibm-image"></i>
+                <span>Imagen</span>
+            </button>
+            <button
+                type="button"
+                (click)="openVideoModal('insert')"
+                title="Añadir vídeo"
+                class="button button-fill-muted h-10 max-h-10 min-h-10 px-3 text-xs">
+                <i class="ibm-video"></i>
+                <span>Vídeo</span>
+            </button>
+            <button
+                type="button"
+                (click)="openImagePicker('mosaic-new')"
+                title="Añadir mosaico"
+                class="button button-fill-muted h-10 max-h-10 min-h-10 px-3 text-xs">
+                <i class="ibm-grid"></i>
+                <span>Mosaico</span>
+            </button>
+            <button
+                type="button"
+                (click)="toggleBlockquote()"
+                title="Añadir cita"
+                class="button button-fill-muted h-10 max-h-10 min-h-10 px-3 text-xs">
+                <i class="ibm-quotes"></i>
+                <span>Cita</span>
+            </button>
+            <button
+                type="button"
+                (click)="insertHorizontalRule()"
+                title="Añadir separador"
+                class="button button-fill-muted h-10 max-h-10 min-h-10 px-3 text-xs">
+                <i class="ibm-horizontal-view"></i>
+            </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <span class="text-label text-muted-foreground-variant hidden sm:inline">
+                Escribe / para comandos · {{ wordCount() }} palabras
+            </span>
+            <div class="flex items-center gap-0">
+                <button
+                    type="button"
+                    (click)="undo()"
+                    [disabled]="!canUndo()"
+                    title="Deshacer"
+                    aria-label="Deshacer"
+                    class="button button-fill-muted h-10 max-h-10 min-h-10 w-10 min-w-10 px-0">
+                    <i class="ibm-undo"></i>
+                </button>
+                <button
+                    type="button"
+                    (click)="redo()"
+                    [disabled]="!canRedo()"
+                    title="Rehacer"
+                    aria-label="Rehacer"
+                    class="button button-fill-muted h-10 max-h-10 min-h-10 w-10 min-w-10 px-0">
+                    <i class="ibm-redo"></i>
+                </button>
+            </div>
+        </div>
+    </div>
 </div>
 
 @if (imagePickerMode()) {
-<app-media-picker
-    title="Seleccionar imagen"
-    allowedType="image"
-    (selectedMedia)="onImagePicked($event)"
-    (closed)="imagePickerMode.set(null)" />
-} @if (videoPickerTarget()) {
-<app-media-picker
-    [title]="videoPickerTarget() === 'src' ? 'Seleccionar vídeo' : 'Seleccionar miniatura'"
-    [allowedType]="videoPickerTarget() === 'src' ? 'video' : 'image'"
-    (selectedMedia)="onVideoMediaPicked($event)"
-    (closed)="videoPickerTarget.set(null)" />
-} @if (linkModalOpen()) {
-<div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-(--space-view)"
-    (click)="linkModalOpen.set(false)">
+    <app-media-picker
+        title="Seleccionar imagen"
+        allowedType="image"
+        (selectedMedia)="onImagePicked($event)"
+        (closed)="closeImagePicker()" />
+}
+
+@if (videoPickerTarget()) {
+    <app-media-picker
+        [title]="videoPickerTarget() === 'src' ? 'Seleccionar vídeo' : 'Seleccionar miniatura'"
+        [allowedType]="videoPickerTarget() === 'src' ? 'video' : 'image'"
+        (selectedMedia)="onVideoMediaPicked($event)"
+        (closed)="videoPickerTarget.set(null)" />
+}
+
+@if (linkModalOpen()) {
     <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Configurar enlace"
-        class="bg-background flex w-full max-w-md flex-col gap-4 p-(--space-view)"
-        (click)="$event.stopPropagation()">
-        <h2 class="text-headline">Enlace</h2>
-        <form
-            [formGroup]="linkForm"
-            (ngSubmit)="applyLink()"
-            class="flex flex-col gap-4"
-            novalidate>
-            <label>
-                URL
-                <input type="url" formControlName="href" placeholder="https://..." class="input" />
-            </label>
-            <label>
-                <input type="checkbox" formControlName="openInNewTab" class="switch" />
-                <span>Abrir en nueva pestaña</span>
-            </label>
-            <div class="flex items-center justify-end gap-0 pt-2">
-                <button
-                    type="button"
-                    (click)="linkModalOpen.set(false)"
-                    class="button button-fill-muted">
-                    <span>Cancelar</span>
-                </button>
-                <button
-                    type="submit"
-                    [disabled]="linkForm.invalid"
-                    class="button button-fill-accent">
-                    <span>Aplicar</span>
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-} @if (videoModalMode()) {
-<div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-(--space-view)"
-    (click)="videoModalMode.set(null)">
-    <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Insertar vídeo"
-        class="bg-background flex w-full max-w-lg flex-col gap-4 p-(--space-view)"
-        (click)="$event.stopPropagation()">
-        <h2 class="text-headline">Insertar vídeo</h2>
-        <form
-            [formGroup]="videoForm"
-            (ngSubmit)="applyVideo()"
-            class="flex flex-col gap-4"
-            novalidate>
-            <div class="flex items-end gap-0">
-                <label class="grow">
-                    URL del vídeo (YouTube o archivo)
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-(--space-view)"
+        (click)="linkModalOpen.set(false)">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Configurar enlace"
+            class="bg-background flex w-full max-w-md flex-col gap-4 p-(--space-view)"
+            (click)="$event.stopPropagation()">
+            <h2 class="text-headline">Enlace</h2>
+            <form
+                [formGroup]="linkForm"
+                (ngSubmit)="applyLink()"
+                class="flex flex-col gap-4"
+                novalidate>
+                <label>
+                    URL
                     <input
                         type="url"
-                        formControlName="src"
+                        formControlName="href"
                         placeholder="https://..."
                         class="input" />
                 </label>
-                <button
-                    type="button"
-                    (click)="videoPickerTarget.set('src')"
-                    title="Elegir de la galería"
-                    aria-label="Elegir vídeo de la galería"
-                    class="button button-fill-primary shrink-0">
-                    <i class="ibm-video"></i>
-                </button>
-            </div>
-            <label>
-                Título (opcional)
-                <input type="text" formControlName="title" class="input" />
-            </label>
-            <div class="flex items-end gap-0">
-                <label class="grow">
-                    Miniatura (opcional)
-                    <input
-                        type="url"
-                        formControlName="thumbnail"
-                        placeholder="https://..."
-                        class="input" />
+                <label>
+                    <input type="checkbox" formControlName="openInNewTab" class="switch" />
+                    <span>Abrir en nueva pestaña</span>
                 </label>
-                <button
-                    type="button"
-                    (click)="videoPickerTarget.set('thumbnail')"
-                    title="Elegir miniatura de la galería"
-                    aria-label="Elegir miniatura de la galería"
-                    class="button button-fill-primary shrink-0">
-                    <i class="ibm-image"></i>
-                </button>
-            </div>
-            <div class="flex items-center justify-end gap-0 pt-2">
-                <button
-                    type="button"
-                    (click)="videoModalMode.set(null)"
-                    class="button button-fill-muted">
-                    <span>Cancelar</span>
-                </button>
-                <button
-                    type="submit"
-                    [disabled]="videoForm.invalid"
-                    class="button button-fill-accent">
-                    <span>Insertar</span>
-                </button>
-            </div>
-        </form>
+                <div class="flex items-center justify-end gap-0 pt-2">
+                    <button
+                        type="button"
+                        (click)="linkModalOpen.set(false)"
+                        class="button button-fill-muted">
+                        <span>Cancelar</span>
+                    </button>
+                    <button
+                        type="submit"
+                        [disabled]="linkForm.invalid"
+                        class="button button-fill-accent">
+                        <span>Aplicar</span>
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
-</div>
+}
+
+@if (videoModalMode()) {
+    <div
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-(--space-view)"
+        (click)="closeVideoModal()">
+        <div
+            role="dialog"
+            aria-modal="true"
+            [attr.aria-label]="videoModalMode() === 'edit' ? 'Editar vídeo' : 'Insertar vídeo'"
+            class="bg-background flex w-full max-w-lg flex-col gap-4 p-(--space-view)"
+            (click)="$event.stopPropagation()">
+            <h2 class="text-headline">
+                {{ videoModalMode() === "edit" ? "Editar vídeo" : "Insertar vídeo" }}
+            </h2>
+            <form
+                [formGroup]="videoForm"
+                (ngSubmit)="applyVideo()"
+                class="flex flex-col gap-4"
+                novalidate>
+                <div class="flex items-end gap-0">
+                    <label class="grow">
+                        URL del vídeo (YouTube o archivo)
+                        <input
+                            type="url"
+                            formControlName="src"
+                            placeholder="https://..."
+                            class="input" />
+                    </label>
+                    <button
+                        type="button"
+                        (click)="videoPickerTarget.set('src')"
+                        title="Elegir de la galería"
+                        aria-label="Elegir vídeo de la galería"
+                        class="button button-fill-primary shrink-0">
+                        <i class="ibm-video"></i>
+                    </button>
+                </div>
+                <label>
+                    Título (opcional)
+                    <input type="text" formControlName="title" class="input" />
+                </label>
+                <div class="flex items-end gap-0">
+                    <label class="grow">
+                        Miniatura (opcional)
+                        <input
+                            type="url"
+                            formControlName="thumbnail"
+                            placeholder="https://..."
+                            class="input" />
+                    </label>
+                    <button
+                        type="button"
+                        (click)="videoPickerTarget.set('thumbnail')"
+                        title="Elegir miniatura de la galería"
+                        aria-label="Elegir miniatura de la galería"
+                        class="button button-fill-primary shrink-0">
+                        <i class="ibm-image"></i>
+                    </button>
+                </div>
+                <div class="flex items-center justify-end gap-0 pt-2">
+                    <button
+                        type="button"
+                        (click)="closeVideoModal()"
+                        class="button button-fill-muted">
+                        <span>Cancelar</span>
+                    </button>
+                    <button
+                        type="submit"
+                        [disabled]="videoForm.invalid"
+                        class="button button-fill-accent">
+                        <span>{{ videoModalMode() === "edit" ? "Guardar" : "Insertar" }}</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 }
