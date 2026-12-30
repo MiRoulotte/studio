@@ -25,12 +25,7 @@ import {
     isSafeMediaUrl
 } from "./extensions";
 
-type ImagePickerMode =
-    | "insert"
-    | "replace"
-    | "mosaic-new"
-    | "mosaic-add"
-    | "video-thumb-edit";
+type ImagePickerMode = "insert" | "replace" | "mosaic-new" | "mosaic-add" | "video-thumb-edit";
 type VideoModalMode = "insert" | "mosaic-add" | "edit";
 
 interface FloatingPosition {
@@ -156,7 +151,8 @@ export class TiptapEditor implements OnDestroy {
     readonly placeholder = input("Escribe '/' para insertar un bloque o empieza a escribir...");
     readonly contentChange = output<unknown[]>();
 
-    private readonly editorSurface = viewChild.required<ElementRef<HTMLDivElement>>("editorSurface");
+    private readonly editorSurface =
+        viewChild.required<ElementRef<HTMLDivElement>>("editorSurface");
     private readonly editorHost = viewChild.required<ElementRef<HTMLDivElement>>("editorHost");
     private readonly editor = signal<Editor | null>(null);
     private readonly editorTick = signal(0);
@@ -200,8 +196,7 @@ export class TiptapEditor implements OnDestroy {
 
         return SLASH_COMMANDS.filter(
             (cmd) =>
-                cmd.label.toLowerCase().includes(q) ||
-                cmd.keywords.some((kw) => kw.includes(q))
+                cmd.label.toLowerCase().includes(q) || cmd.keywords.some((kw) => kw.includes(q))
         );
     });
 

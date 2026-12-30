@@ -383,29 +383,24 @@ export const createVideoNodeView = (): NodeViewRenderer => {
         spanGroup.appendChild(colsInput);
         spanGroup.appendChild(rowsInput);
 
-        const editBtn = createIconButton(
-            "ibm-edit",
-            "Editar vídeo",
-            "editor-nv-btn-accent",
-            () => {
-                const pos = getPos();
+        const editBtn = createIconButton("ibm-edit", "Editar vídeo", "editor-nv-btn-accent", () => {
+            const pos = getPos();
 
-                if (pos === undefined) return;
+            if (pos === undefined) return;
 
-                dispatchEditorEvent(editor.view.dom, "editor:video-edit", {
-                    pos,
-                    src: typeof currentNode.attrs["src"] === "string" ? currentNode.attrs["src"] : "",
-                    title:
-                        typeof currentNode.attrs["title"] === "string"
-                            ? currentNode.attrs["title"]
-                            : "",
-                    thumbnail:
-                        typeof currentNode.attrs["thumbnail"] === "string"
-                            ? currentNode.attrs["thumbnail"]
-                            : ""
-                });
-            }
-        );
+            dispatchEditorEvent(editor.view.dom, "editor:video-edit", {
+                pos,
+                src: typeof currentNode.attrs["src"] === "string" ? currentNode.attrs["src"] : "",
+                title:
+                    typeof currentNode.attrs["title"] === "string"
+                        ? currentNode.attrs["title"]
+                        : "",
+                thumbnail:
+                    typeof currentNode.attrs["thumbnail"] === "string"
+                        ? currentNode.attrs["thumbnail"]
+                        : ""
+            });
+        });
 
         const thumbBtn = createIconButton(
             "ibm-image",
