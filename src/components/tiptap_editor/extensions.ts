@@ -553,7 +553,7 @@ export const MosaicBlock = Node.create({
 
         const resolveMosaicChild = (
             view: {
-                posAtDOM: (node: globalThis.Node, offset: number) => number;
+                nodeDOM: (pos: number) => globalThis.Node | null;
                 state: { doc: import("@tiptap/pm/model").Node };
             },
             target: EventTarget | null
@@ -566,60 +566,29 @@ export const MosaicBlock = Node.create({
 
             if (!cell) return null;
 
-            try {
-                const pos = view.posAtDOM(cell, 0);
-                const $pos = view.state.doc.resolve(pos);
+            const gridEl = cell.parentElement;
 
-                if ($pos.parent.type.name === "mosaic") {
-                    return {
-                        mosaicPos: $pos.before($pos.depth),
-                        index: $pos.index($pos.depth),
-                        el: cell
-                    };
+            if (!gridEl || !gridEl.classList.contains("editor-mosaic-grid")) return null;
+
+            const index = Array.from(gridEl.children).indexOf(cell);
+
+            if (index < 0) return null;
+
+            let mosaicPos: number | null = null;
+
+            view.state.doc.forEach((node, offset) => {
+                if (mosaicPos !== null || node.type.name !== "mosaic") return;
+
+                const domNode = view.nodeDOM(offset);
+
+                if (domNode && domNode.contains(gridEl)) {
+                    mosaicPos = offset;
                 }
+            });
 
-                // posAtDOM can return the position directly before the atom node
-                const nodeAfter = $pos.nodeAfter;
+            if (mosaicPos === null) return null;
 
-                if (
-                    nodeAfter &&
-                    (nodeAfter.type.name === "image" ||
-                        nodeAfter.type.name === "video" ||
-                        nodeAfter.type.name === "mosaicSlot") &&
-                    $pos.parent.type.name === "mosaic"
-                ) {
-                    return {
-                        mosaicPos: $pos.before($pos.depth),
-                        index: $pos.index($pos.depth),
-                        el: cell
-                    };
-                }
-
-                if ($pos.depth >= 1 && $pos.node($pos.depth).type.name !== "mosaic") {
-                    const parentGrid = cell.parentElement;
-
-                    if (!parentGrid) return null;
-                    const gridChildren = Array.from(parentGrid.children);
-                    const domIndex = gridChildren.indexOf(cell);
-
-                    if (domIndex < 0) return null;
-
-                    const gridPos = view.posAtDOM(parentGrid, 0);
-                    const $gridPos = view.state.doc.resolve(gridPos);
-
-                    if ($gridPos.parent.type.name === "mosaic") {
-                        return {
-                            mosaicPos: $gridPos.before($gridPos.depth),
-                            index: domIndex,
-                            el: cell
-                        };
-                    }
-                }
-            } catch {
-                return null;
-            }
-
-            return null;
+            return { mosaicPos, index, el: cell };
         };
 
         return [

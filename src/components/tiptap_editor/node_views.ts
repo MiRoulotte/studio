@@ -153,6 +153,14 @@ const applyMediaLayoutClasses = (
     el.className = classes.join(" ");
 };
 
+const DRAG_EVENTS = new Set(["dragstart", "dragenter", "dragover", "dragleave", "drop", "dragend"]);
+
+const shouldStopNodeViewEvent = (event: Event): boolean => {
+    if (DRAG_EVENTS.has(event.type)) return false;
+
+    return isInteractiveTarget(event.target);
+};
+
 const isInteractiveTarget = (target: EventTarget | null): boolean => {
     if (!(target instanceof HTMLElement)) return false;
 
@@ -642,7 +650,7 @@ export const createImageNodeView = (): NodeViewRenderer => {
                 editor.off("transaction", syncVisibility);
             },
             stopEvent(event) {
-                return isInteractiveTarget(event.target);
+                return shouldStopNodeViewEvent(event);
             },
             ignoreMutation() {
                 return true;
@@ -828,7 +836,7 @@ export const createVideoNodeView = (): NodeViewRenderer => {
                 editor.off("transaction", syncVisibility);
             },
             stopEvent(event) {
-                return isInteractiveTarget(event.target);
+                return shouldStopNodeViewEvent(event);
             },
             ignoreMutation() {
                 return true;
@@ -872,7 +880,7 @@ export const createMosaicSlotNodeView = (): NodeViewRenderer => {
         return {
             dom,
             stopEvent(event) {
-                return isInteractiveTarget(event.target);
+                return shouldStopNodeViewEvent(event);
             },
             ignoreMutation() {
                 return true;
@@ -992,7 +1000,7 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
                 return true;
             },
             stopEvent(event) {
-                return isInteractiveTarget(event.target);
+                return shouldStopNodeViewEvent(event);
             },
             ignoreMutation(mutation) {
                 return !contentDOM.contains(mutation.target);

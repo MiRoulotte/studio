@@ -243,9 +243,7 @@
 /* Interactive NodeView Controls (borderless flat tonal Carbon) */
 .editor-media-stage {
     position: relative;
-    flex: 1 1 auto;
     width: 100%;
-    min-height: 0;
     overflow: hidden;
 }
 
@@ -674,6 +672,20 @@
     display: block;
     transition: transform 300ms ease-in-out;
     width: 100%;
+    height: auto;
+    object-fit: cover;
+}
+
+.tiptap-canvas .editor-image[class*="aspect-ratio-"] > .editor-media-stage {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+}
+
+.tiptap-canvas .editor-image[class*="aspect-ratio-"] > .editor-media-stage > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
     height: 100%;
     object-fit: cover;
 }
@@ -696,6 +708,12 @@
 
 .tiptap-canvas .editor-video:not([class*="aspect-ratio-"]) {
     aspect-ratio: 16 / 9;
+}
+
+.tiptap-canvas .editor-video > .editor-media-stage {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
 }
 
 .tiptap-canvas .editor-video-thumb {
@@ -792,6 +810,19 @@
         aspect-ratio: auto !important;
         height: 100% !important;
     }
+
+    .editor-mosaic-grid > .editor-image > .editor-media-stage,
+    .editor-mosaic-grid > .editor-video > .editor-media-stage {
+        height: 100%;
+    }
+
+    .editor-mosaic-grid > .editor-image > .editor-media-stage > img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
 }
 
 .editor-mosaic-slot {
@@ -839,7 +870,7 @@
     min-height: 4rem;
 }
 
-.editor-mosaic-grid > .editor-image > .editor-media-stage {
+.editor-mosaic-grid > .editor-video > .editor-media-stage {
     height: 100%;
 }
 

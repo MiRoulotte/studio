@@ -253,7 +253,8 @@ export const sanitizeContentForExport = (nodes: JSONContent[]): JSONContent[] =>
             continue;
         }
 
-        const realItems = (node.content ?? []).filter((item) => isRealMediaType(item.type));
+        const allItems = node.content ?? [];
+        const realItems = allItems.filter((item) => isRealMediaType(item.type));
 
         if (realItems.length === 0) {
             continue;
@@ -269,25 +270,40 @@ export const sanitizeContentForExport = (nodes: JSONContent[]): JSONContent[] =>
             continue;
         }
 
+        // Preserve mosaicSlot items inside active mosaics so blank spaces survive save/reload
         let template = clampSpan(node.attrs?.["template"], 2, 24);
-        const entries: MosaicItemEntry[] = realItems.map((item) => ({
-            json: item,
-            cols: clampSpan(item.attrs?.["cols"], 1, template),
-            rows: clampSpan(item.attrs?.["rows"], 1, 24)
-        }));
-        const allRowsOne = entries.every((item) => item.rows === 1);
-        const colSum = entries.reduce((acc, item) => acc + item.cols, 0);
+        const entries: MosaicItemEntry[] = allItems
+            .filter((item) => isRealMediaType(item.type) || item.type === "mosaicSlot")
+            .map((item) => ({
+                json: item.type === "mosaicSlot" ? { type: "mosaicSlot" } : item,
+                cols: item.type === "mosaicSlot" ? 1 : clampSpan(item.attrs?.["cols"], 1, template),
+                rows: item.type === "mosaicSlot" ? 1 : clampSpan(item.attrs?.["rows"], 1, 24)
+            }));
 
-        if (allRowsOne && colSum < template) {
-            template = Math.max(1, colSum);
+        const hasSlots = entries.some((item) => item.json.type === "mosaicSlot");
+
+        if (!hasSlots) {
+            const allRowsOne = entries.every((item) => item.rows === 1);
+            const colSum = entries.reduce((acc, item) => acc + item.cols, 0);
+
+            if (allRowsOne && colSum < template) {
+                template = Math.max(1, colSum);
+            }
+
+            const normalized = normalizeMosaicItems(template, entries);
+
+            result.push({
+                ...node,
+                attrs: { ...(node.attrs ?? {}), template: normalized.template },
+                content: normalized.items.map(applySpanAttrs)
+            });
+            continue;
         }
-
-        const normalized = normalizeMosaicItems(template, entries);
 
         result.push({
             ...node,
-            attrs: { ...(node.attrs ?? {}), template: normalized.template },
-            content: normalized.items.map(applySpanAttrs)
+            attrs: { ...(node.attrs ?? {}), template },
+            content: entries.map(applySpanAttrs)
         });
     }
 
@@ -891,43 +907,85 @@ export const deleteMediaNode = (editor: Editor, pos: number | undefined): void =
     if (!tp) return;
 
     const totalRows = placements.reduce((m, p) => Math.max(m, p.row + p.rows), 1);
+
+    // Deleting a real image/video inside a mosaic replaces its footprint with blank mosaicSlot(s)
+    // so blank spaces can be placed anywhere in the grid without shifting neighboring photos.
+    if (target.type.name !== "mosaicSlot") {
+        const remainingRealCount = children.filter(
+            (item, idx) => idx !== targetIndex && isRealMediaType(item.json.type)
+        ).length;
+
+        if (remainingRealCount === 0) {
+            const tr = editor.state.tr.delete(mosaicPos, mosaicPos + mosaicNode.nodeSize);
+
+            editor.view.dispatch(tr);
+            editor.commands.focus();
+            return;
+        }
+
+        const matrix: Array<Array<MosaicItemEntry | null>> = Array.from({ length: totalRows }, () =>
+            Array.from({ length: template }, () => null)
+        );
+
+        for (const p of placements) {
+            if (p.index === targetIndex) continue;
+            const entry = children[p.index];
+
+            for (let r = p.row; r < p.row + p.rows; r += 1) {
+                for (let c = p.col; c < p.col + p.cols; c += 1) {
+                    matrix[r][c] = entry;
+                }
+            }
+        }
+
+        const nextChildren = serializeMatrix(matrix, totalRows, template);
+        const mosaicJson: JSONContent = {
+            type: "mosaic",
+            attrs: { template },
+            content: nextChildren.map(applySpanAttrs)
+        };
+
+        editor
+            .chain()
+            .focus()
+            .insertContentAt({ from: mosaicPos, to: mosaicPos + mosaicNode.nodeSize }, mosaicJson)
+            .run();
+        return;
+    }
+
     const removeIndices = new Set<number>();
 
-    if (target.type.name === "mosaicSlot") {
-        const slotCellsInCol = placements.filter(
+    const slotCellsInCol = placements.filter(
+        (p) =>
+            p.col === tp.col &&
+            p.cols === 1 &&
+            p.rows === 1 &&
+            children[p.index].json.type === "mosaicSlot"
+    );
+    const colAllSlots = template > 1 && slotCellsInCol.length === totalRows;
+
+    if (colAllSlots) {
+        for (const p of slotCellsInCol) {
+            removeIndices.add(p.index);
+        }
+        template -= 1;
+    } else {
+        const slotCellsInRow = placements.filter(
             (p) =>
-                p.col === tp.col &&
+                p.row === tp.row &&
                 p.cols === 1 &&
                 p.rows === 1 &&
                 children[p.index].json.type === "mosaicSlot"
         );
-        const colAllSlots = template > 1 && slotCellsInCol.length === totalRows;
+        const rowAllSlots = totalRows > 1 && slotCellsInRow.length === template;
 
-        if (colAllSlots) {
-            for (const p of slotCellsInCol) {
+        if (rowAllSlots) {
+            for (const p of slotCellsInRow) {
                 removeIndices.add(p.index);
             }
-            template -= 1;
         } else {
-            const slotCellsInRow = placements.filter(
-                (p) =>
-                    p.row === tp.row &&
-                    p.cols === 1 &&
-                    p.rows === 1 &&
-                    children[p.index].json.type === "mosaicSlot"
-            );
-            const rowAllSlots = totalRows > 1 && slotCellsInRow.length === template;
-
-            if (rowAllSlots) {
-                for (const p of slotCellsInRow) {
-                    removeIndices.add(p.index);
-                }
-            } else {
-                removeIndices.add(targetIndex);
-            }
+            removeIndices.add(targetIndex);
         }
-    } else {
-        removeIndices.add(targetIndex);
     }
 
     const remaining = children.filter((_, idx) => !removeIndices.has(idx));
@@ -941,10 +999,7 @@ export const deleteMediaNode = (editor: Editor, pos: number | undefined): void =
         return;
     }
 
-    if (
-        remaining.length === 1 ||
-        (target.type.name !== "mosaicSlot" && realItems.length === 1 && mosaicNode.childCount === 2)
-    ) {
+    if (remaining.length === 1) {
         const single = realItems[0];
         const standalone: JSONContent = {
             ...single.json,
