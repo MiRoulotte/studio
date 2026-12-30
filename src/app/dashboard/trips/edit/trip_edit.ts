@@ -1,4 +1,5 @@
-import { Component, computed, effect, inject, input, signal } from "@angular/core";
+import { Component, computed, effect, HostListener, inject, input, signal } from "@angular/core";
+import { toSignal } from "@angular/core/rxjs-interop";
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from "@angular/forms";
 import { Router, RouterLink } from "@angular/router";
 import { ContentPreviewRow } from "@components/content_preview_row/content_preview_row";
@@ -45,30 +46,17 @@ export class TripEditSection {
     readonly tripId = input<string>();
     readonly isNew = computed(() => !this.tripId());
 
-    readonly activeTab = signal<"details" | "stages">("details");
+    readonly activeTab = signal<"editor" | "stages">("editor");
     readonly loading = signal(false);
     readonly saving = signal(false);
     readonly deleting = signal(false);
     readonly pickerOpen = signal(false);
+    readonly metadataOpen = signal(false);
 
     readonly currentTrip = signal<Trip | null>(null);
     readonly stages = signal<StagePreview[]>([]);
     readonly cover = signal<MediaSummary | null>(null);
     readonly content = signal<unknown[]>([]);
-
-    readonly headerTitle = computed(() => {
-        if (this.isNew()) return "Nuevo viaje";
-
-        return this.currentTrip()?.name || "Editar viaje";
-    });
-
-    readonly headerSubtitle = computed(() => {
-        const trip = this.currentTrip();
-
-        if (!trip) return null;
-
-        return trip.slug;
-    });
 
     readonly form = new FormGroup({
         name: new FormControl("", {
@@ -103,11 +91,61 @@ export class TripEditSection {
         allowComments: new FormControl(false, { nonNullable: true })
     });
 
+    private readonly formStatus = toSignal(this.form.statusChanges, {
+        initialValue: this.form.status
+    });
+    private readonly statusValue = toSignal(this.form.controls.status.valueChanges, {
+        initialValue: this.form.controls.status.value
+    });
+
+    readonly headerTitle = computed(() => {
+        const trip = this.currentTrip();
+
+        if (!trip) return "Nuevo viaje";
+
+        const year = trip.date?.slice(0, 4);
+
+        return year ? `${trip.name} ${year}` : trip.name;
+    });
+
+    readonly headerSubtitle = computed(() => {
+        const trip = this.currentTrip();
+
+        if (!trip) return null;
+
+        const updated = trip.updatedAt ?? trip.createdAt;
+        const formatted = new Intl.DateTimeFormat("es", { dateStyle: "long" }).format(
+            new Date(updated)
+        );
+
+        return `Última modificación: ${formatted}`;
+    });
+
+    readonly statusToggleTitle = computed(() => {
+        const status = this.statusValue();
+
+        if (status === "published") return "Publicado (clic para pasar a borrador)";
+        if (status === "archived") return "Archivado (clic para publicar)";
+
+        return "Borrador (clic para publicar)";
+    });
+
+    readonly metadataInvalid = computed(() => {
+        this.formStatus();
+        return (
+            this.form.controls.slug.invalid ||
+            this.form.controls.date.invalid ||
+            this.form.controls.videoUrl.invalid ||
+            this.form.controls.description.invalid
+        );
+    });
+
     constructor() {
         effect(() => {
             const id = this.tripId();
 
-            this.activeTab.set("details");
+            this.activeTab.set("editor");
+            this.metadataOpen.set(false);
 
             if (!id) {
                 this.currentTrip.set(null);
@@ -132,6 +170,13 @@ export class TripEditSection {
         });
     }
 
+    @HostListener("document:keydown.escape")
+    onEscape(): void {
+        if (this.metadataOpen()) {
+            this.metadataOpen.set(false);
+        }
+    }
+
     onCoverSelected(media: Media): void {
         this.cover.set({
             id: media.id,
@@ -151,6 +196,18 @@ export class TripEditSection {
 
     onContentChange(nodes: unknown[]): void {
         this.content.set(nodes);
+    }
+
+    togglePublishStatus(): void {
+        const current = this.form.controls.status.value;
+        const next: ContentStatus = current === "published" ? "draft" : "published";
+
+        this.form.controls.status.setValue(next);
+        this.toast.info(
+            next === "published"
+                ? "Estado cambiado a Publicado. Pulsa Guardar para aplicar."
+                : "Estado cambiado a Borrador. Pulsa Guardar para aplicar."
+        );
     }
 
     editStage(stage: StagePreview): void {
@@ -177,8 +234,17 @@ export class TripEditSection {
     }
 
     async save(): Promise<void> {
-        if (this.form.invalid || this.saving()) {
+        if (this.saving()) return;
+
+        if (this.form.invalid) {
             this.form.markAllAsTouched();
+
+            if (this.form.controls.name.invalid || this.form.controls.title.invalid) {
+                this.toast.error("Introduce un nombre y un título para el viaje.");
+            } else {
+                this.metadataOpen.set(true);
+                this.toast.error("Revisa los campos de información del viaje.");
+            }
             return;
         }
 
@@ -243,6 +309,7 @@ export class TripEditSection {
 
         try {
             await this.tripsService.remove(trip.id);
+            this.metadataOpen.set(false);
             this.toast.success("Viaje eliminado.");
             await this.router.navigate(["/trips"]);
         } catch (error) {

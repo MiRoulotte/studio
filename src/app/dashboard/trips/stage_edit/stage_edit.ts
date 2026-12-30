@@ -1,4 +1,5 @@
-import { Component, computed, effect, inject, input, signal } from "@angular/core";
+import { Component, computed, effect, HostListener, inject, input, signal } from "@angular/core";
+import { toSignal } from "@angular/core/rxjs-interop";
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from "@angular/forms";
 import { Router } from "@angular/router";
 import { MediaPickerModal } from "@components/media_picker/media_picker";
@@ -37,18 +38,11 @@ export class StageEditSection {
     readonly saving = signal(false);
     readonly deleting = signal(false);
     readonly pickerOpen = signal(false);
+    readonly metadataOpen = signal(false);
 
     readonly currentStage = signal<Stage | null>(null);
     readonly cover = signal<MediaSummary | null>(null);
     readonly content = signal<unknown[]>([]);
-
-    readonly headerTitle = computed(() => {
-        if (this.isNew()) return "Nueva etapa";
-
-        return this.currentStage()?.name || "Editar etapa";
-    });
-
-    readonly headerSubtitle = computed(() => this.currentStage()?.slug ?? null);
 
     readonly form = new FormGroup({
         name: new FormControl("", {
@@ -79,10 +73,60 @@ export class StageEditSection {
         allowComments: new FormControl(false, { nonNullable: true })
     });
 
+    private readonly formStatus = toSignal(this.form.statusChanges, {
+        initialValue: this.form.status
+    });
+    private readonly statusValue = toSignal(this.form.controls.status.valueChanges, {
+        initialValue: this.form.controls.status.value
+    });
+
+    readonly headerTitle = computed(() => {
+        const stage = this.currentStage();
+
+        if (!stage) return "Nueva etapa";
+
+        const year = stage.date?.slice(0, 4);
+
+        return year ? `${stage.name} ${year}` : stage.name;
+    });
+
+    readonly headerSubtitle = computed(() => {
+        const stage = this.currentStage();
+
+        if (!stage) return null;
+
+        const updated = stage.updatedAt ?? stage.createdAt;
+        const formatted = new Intl.DateTimeFormat("es", { dateStyle: "long" }).format(
+            new Date(updated)
+        );
+
+        return `Última modificación: ${formatted}`;
+    });
+
+    readonly statusToggleTitle = computed(() => {
+        const status = this.statusValue();
+
+        if (status === "published") return "Publicado (clic para pasar a borrador)";
+        if (status === "archived") return "Archivado (clic para publicar)";
+
+        return "Borrador (clic para publicar)";
+    });
+
+    readonly metadataInvalid = computed(() => {
+        this.formStatus();
+        return (
+            this.form.controls.slug.invalid ||
+            this.form.controls.date.invalid ||
+            this.form.controls.description.invalid
+        );
+    });
+
     constructor() {
         effect(() => {
             const tripId = this.tripId();
             const stageId = this.stageId();
+
+            this.metadataOpen.set(false);
 
             if (!stageId) {
                 this.currentStage.set(null);
@@ -103,6 +147,13 @@ export class StageEditSection {
 
             void this.loadStage(tripId, stageId);
         });
+    }
+
+    @HostListener("document:keydown.escape")
+    onEscape(): void {
+        if (this.metadataOpen()) {
+            this.metadataOpen.set(false);
+        }
     }
 
     onCoverSelected(media: Media): void {
@@ -126,6 +177,18 @@ export class StageEditSection {
         this.content.set(nodes);
     }
 
+    togglePublishStatus(): void {
+        const current = this.form.controls.status.value;
+        const next: ContentStatus = current === "published" ? "draft" : "published";
+
+        this.form.controls.status.setValue(next);
+        this.toast.info(
+            next === "published"
+                ? "Estado cambiado a Publicado. Pulsa Guardar para aplicar."
+                : "Estado cambiado a Borrador. Pulsa Guardar para aplicar."
+        );
+    }
+
     async loadStage(tripId: string, stageId: string): Promise<void> {
         this.loading.set(true);
 
@@ -142,8 +205,17 @@ export class StageEditSection {
     }
 
     async save(): Promise<void> {
-        if (this.form.invalid || this.saving()) {
+        if (this.saving()) return;
+
+        if (this.form.invalid) {
             this.form.markAllAsTouched();
+
+            if (this.form.controls.name.invalid || this.form.controls.title.invalid) {
+                this.toast.error("Introduce un nombre y un título para la etapa.");
+            } else {
+                this.metadataOpen.set(true);
+                this.toast.error("Revisa los campos de información de la etapa.");
+            }
             return;
         }
 
@@ -209,6 +281,7 @@ export class StageEditSection {
             const tripId = this.tripId();
 
             await this.stagesService.remove(tripId, stage.id);
+            this.metadataOpen.set(false);
             this.toast.success("Etapa eliminada.");
             await this.router.navigate(["/trips", tripId]);
         } catch (error) {

@@ -1,4 +1,32 @@
 <app-page-header [backLink]="['/trips']" [title]="headerTitle()" [subtitle]="headerSubtitle()">
+    @if (!isNew()) {
+    <button
+        type="button"
+        (click)="togglePublishStatus()"
+        [title]="statusToggleTitle()"
+        [attr.aria-label]="statusToggleTitle()"
+        class="button"
+        [class.button-fill-primary]="form.controls.status.value === 'published'"
+        [class.button-fill-muted]="form.controls.status.value !== 'published'">
+        @if (form.controls.status.value === "published") {
+        <i class="ibm-wikis"></i>
+        } @else if (form.controls.status.value === "archived") {
+        <i class="ibm-archive"></i>
+        } @else {
+        <i class="ibm-locked"></i>
+        }
+    </button>
+    }
+    <button
+        type="button"
+        (click)="metadataOpen.set(true)"
+        title="Información y metadatos"
+        aria-label="Información y metadatos"
+        class="button"
+        [class.button-fill-destructive]="metadataInvalid()"
+        [class.button-fill-muted]="!metadataInvalid()">
+        <i class="ibm-information"></i>
+    </button>
     @if (currentTrip(); as trip) { @if (trip.status === "published") {
     <a
         [href]="trip.url"
@@ -11,9 +39,9 @@
     </a>
     } }
     <button
-        type="submit"
-        form="trip-form"
-        [disabled]="loading() || saving() || form.invalid"
+        type="button"
+        (click)="save()"
+        [disabled]="loading() || saving()"
         class="button button-fill-accent">
         @if (saving()) {
         <span class="spinner-alt"></span>
@@ -24,7 +52,7 @@
     </button>
 </app-page-header>
 
-<div class="adaptive-padding flex flex-col gap-6 pb-(--space-view)">
+<div class="adaptive-padding flex flex-col gap-6 pb-(--space-y)">
     @if (loading()) {
     <div class="flex h-64 items-center justify-center">
         <span class="spinner"></span>
@@ -33,11 +61,11 @@
     <div class="flex flex-wrap gap-0">
         <button
             type="button"
-            (click)="activeTab.set('details')"
+            (click)="activeTab.set('editor')"
             class="button h-11 max-h-11 min-h-11 px-4 text-sm"
-            [class.button-fill-primary]="activeTab() === 'details'"
-            [class.button-fill-muted]="activeTab() !== 'details'">
-            <span>Detalles</span>
+            [class.button-fill-primary]="activeTab() === 'editor'"
+            [class.button-fill-muted]="activeTab() !== 'editor'">
+            <span>Editor</span>
         </button>
         <button
             type="button"
@@ -48,148 +76,69 @@
             <span>Etapas ({{ stages().length }})</span>
         </button>
     </div>
-    } @if (activeTab() === "details" || isNew()) {
-    <div class="bg-muted relative aspect-video max-h-80 w-full overflow-hidden">
-        @if (cover(); as currentCover) {
-        <img
-            [src]="currentCover.url"
-            [alt]="currentCover.alt || 'Portada del viaje'"
-            class="h-full w-full object-cover" />
-        } @else {
-        <div class="flex h-full w-full flex-col items-center justify-center gap-2">
-            <i class="icon ibm-image text-muted-foreground-variant text-4xl"></i>
-            <span class="text-label text-muted-foreground-variant">Sin portada</span>
-        </div>
-        }
-
-        <div class="absolute right-0 bottom-0 flex flex-row gap-0">
-            <button type="button" (click)="pickerOpen.set(true)" class="button button-fill-primary">
-                <i class="ibm-image"></i>
-                <span>{{ cover() ? "Cambiar portada" : "Elegir portada" }}</span>
-            </button>
-            @if (cover()) {
-            <button
-                type="button"
-                (click)="removeCover()"
-                aria-label="Quitar portada"
-                class="button button-fill-destructive bg-red-10 hover:bg-red-10-hover text-red-60 dark:bg-red-90 dark:hover:bg-red-90-hover dark:text-red-40">
-                <i class="ibm-trash-can"></i>
-            </button>
-            }
-        </div>
-    </div>
-
-    <form
-        id="trip-form"
-        [formGroup]="form"
-        (ngSubmit)="save()"
-        class="flex flex-col gap-5"
-        novalidate>
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <label>
-                Nombre
+    } @if (activeTab() === "editor" || isNew()) {
+    <div class="flex w-full flex-col gap-8">
+        <div
+            class="header-section bg-muted relative aspect-video max-h-[34rem] min-h-72 w-full select-none">
+            <div
+                class="subtitle bg-primary absolute top-0 right-[calc(var(--space-overflow)+50%)] z-10 hidden h-(--space-y) items-center px-6 md:flex">
                 <input
                     type="text"
-                    formControlName="name"
+                    [formControl]="form.controls.name"
                     maxlength="120"
-                    placeholder="Ej. Suiza"
-                    class="input" />
-            </label>
-            <label>
-                Título
-                <input
-                    type="text"
-                    formControlName="title"
+                    placeholder="Nombre del viaje"
+                    aria-label="Nombre del viaje"
+                    class="text-subtitle text-primary-foreground placeholder:text-primary-foreground/60 w-full min-w-36 bg-transparent text-center outline-none" />
+            </div>
+
+            <div
+                class="title bg-muted absolute top-(--space-y) -left-(--space-x) z-10 flex h-44 w-[60vw] items-center justify-start overflow-hidden pr-[calc(var(--space-x)/2)] pl-(--space-x) md:h-64 md:w-[50vw]">
+                <textarea
+                    rows="2"
+                    [formControl]="form.controls.title"
                     maxlength="200"
-                    placeholder="Ej. Verano entre glaciares y lagos"
-                    class="input" />
-            </label>
+                    placeholder="Título"
+                    aria-label="Título del viaje"
+                    class="text-title placeholder:text-muted-foreground-variant w-full resize-none content-center bg-transparent outline-none"></textarea>
+            </div>
+
+            <div class="hero-image group absolute top-0 left-0 z-0 h-full w-full overflow-hidden">
+                @if (cover(); as currentCover) {
+                <img
+                    [src]="currentCover.url"
+                    [alt]="currentCover.alt || 'Portada del viaje'"
+                    decoding="async"
+                    class="h-full w-full scale-105 object-cover object-center transition-transform duration-300 group-hover:scale-110" />
+                } @else {
+                <div class="flex h-full w-full items-center justify-center">
+                    <i class="icon ibm-image text-muted-foreground-variant text-4xl"></i>
+                </div>
+                }
+            </div>
+
+            <div class="absolute right-0 bottom-0 z-20 flex flex-row gap-0">
+                <button
+                    type="button"
+                    (click)="pickerOpen.set(true)"
+                    class="button button-fill-primary">
+                    <i class="ibm-image"></i>
+                    <span>{{ cover() ? "Cambiar portada" : "Elegir portada" }}</span>
+                </button>
+                @if (cover()) {
+                <button
+                    type="button"
+                    (click)="removeCover()"
+                    aria-label="Quitar portada"
+                    class="button button-fill-destructive bg-red-10 hover:bg-red-10-hover text-red-60 dark:bg-red-90 dark:hover:bg-red-90-hover dark:text-red-40">
+                    <i class="ibm-trash-can"></i>
+                </button>
+                }
+            </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <label data-helper="Opcional. Se genera automáticamente si se deja vacío.">
-                Slug
-                <input
-                    type="text"
-                    formControlName="slug"
-                    maxlength="120"
-                    placeholder="suiza-2025"
-                    class="input" />
-            </label>
-            <label>
-                Fecha
-                <input
-                    type="date"
-                    formControlName="date"
-                    class="bg-muted hover:bg-muted-hover focus:bg-muted-hover border-b-border hover:border-b-border-hover focus:border-b-primary-hover text-normal text-foreground h-14 w-full border-b px-4 outline-0 transition-colors" />
-            </label>
-            <label>
-                Estado
-                <select
-                    formControlName="status"
-                    class="bg-muted hover:bg-muted-hover focus:bg-muted-hover border-b-border hover:border-b-border-hover focus:border-b-primary-hover text-normal text-foreground h-14 w-full border-b px-4 outline-0 transition-colors">
-                    <option value="draft">Borrador</option>
-                    <option value="published">Publicado</option>
-                    <option value="archived">Archivado</option>
-                </select>
-            </label>
-        </div>
-
-        <label data-helper="Debe comenzar por https:// (opcional).">
-            URL del vídeo
-            <input
-                type="url"
-                formControlName="videoUrl"
-                placeholder="https://www.youtube.com/watch?v=..."
-                class="input" />
-        </label>
-
-        <label>
-            Descripción
-            <textarea
-                formControlName="description"
-                rows="4"
-                maxlength="1000"
-                placeholder="Breve resumen del viaje para listados y SEO"
-                class="input"></textarea>
-        </label>
-
-        <label data-helper="Separadas por comas.">
-            Palabras clave
-            <input
-                type="text"
-                formControlName="keywords"
-                placeholder="caravana, suiza, montaña"
-                class="input" />
-        </label>
-
-        <label class="py-2">
-            <input type="checkbox" formControlName="allowComments" class="switch" />
-            <span>Permitir comentarios en este viaje</span>
-        </label>
-    </form>
-
-    <div class="flex flex-col gap-2">
-        <h2 class="text-label text-foreground-variant">Contenido</h2>
         <app-tiptap-editor [content]="content()" (contentChange)="onContentChange($event)" />
     </div>
-
-    @if (!isNew()) {
-    <div class="flex justify-end pt-2">
-        <button
-            type="button"
-            [disabled]="deleting()"
-            (click)="deleteTrip()"
-            class="button button-fill-destructive bg-red-10 hover:bg-red-10-hover text-red-60 dark:bg-red-90 dark:hover:bg-red-90-hover dark:text-red-40">
-            @if (deleting()) {
-            <span class="spinner-alt"></span>
-            } @else {
-            <i class="ibm-trash-can"></i>
-            }
-            <span>Eliminar viaje</span>
-        </button>
-    </div>
-    } } @if (activeTab() === "stages" && currentTrip(); as trip) {
+    } @if (activeTab() === "stages" && currentTrip(); as trip) {
     <div class="flex items-center justify-between gap-4">
         <p class="text-label text-muted-foreground-variant">
             {{ stages().length }} {{ stages().length === 1 ? "etapa en este viaje" : "etapas en este
@@ -231,7 +180,134 @@
     } } }
 </div>
 
-@if (pickerOpen()) {
+@if (metadataOpen()) {
+<div
+    class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-(--space-view)"
+    (click)="metadataOpen.set(false)">
+    <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Información del viaje"
+        class="bg-background flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden"
+        (click)="$event.stopPropagation()">
+        <header
+            class="bg-muted inline-flex h-16 w-full shrink-0 items-center justify-between px-(--space-view)">
+            <h2 class="text-headline">Información del viaje</h2>
+            <button
+                type="button"
+                (click)="metadataOpen.set(false)"
+                aria-label="Cerrar panel de información"
+                class="button button-primary -mr-(--space-view) h-16 max-h-16 min-h-16">
+                <i class="ibm-close"></i>
+            </button>
+        </header>
+
+        <form
+            [formGroup]="form"
+            class="flex grow flex-col gap-4 overflow-auto p-(--space-view)"
+            novalidate>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label>
+                    Nombre
+                    <input
+                        type="text"
+                        formControlName="name"
+                        maxlength="120"
+                        placeholder="Ej. Suiza"
+                        class="input" />
+                </label>
+                <label data-helper="Opcional. Se genera automáticamente si se deja vacío.">
+                    Slug
+                    <input
+                        type="text"
+                        formControlName="slug"
+                        maxlength="120"
+                        placeholder="suiza-2025"
+                        class="input" />
+                </label>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label>
+                    Fecha
+                    <input
+                        type="date"
+                        formControlName="date"
+                        class="bg-muted hover:bg-muted-hover focus:bg-muted-hover border-b-border hover:border-b-border-hover focus:border-b-primary-hover text-normal text-foreground h-14 w-full border-b px-4 outline-0 transition-colors" />
+                </label>
+                <label>
+                    Estado
+                    <select
+                        formControlName="status"
+                        class="bg-muted hover:bg-muted-hover focus:bg-muted-hover border-b-border hover:border-b-border-hover focus:border-b-primary-hover text-normal text-foreground h-14 w-full border-b px-4 outline-0 transition-colors">
+                        <option value="draft">Borrador</option>
+                        <option value="published">Publicado</option>
+                        <option value="archived">Archivado</option>
+                    </select>
+                </label>
+            </div>
+
+            <label data-helper="Debe comenzar por https:// (opcional).">
+                URL del vídeo
+                <input
+                    type="url"
+                    formControlName="videoUrl"
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    class="input" />
+            </label>
+
+            <label>
+                Descripción
+                <textarea
+                    formControlName="description"
+                    rows="3"
+                    maxlength="1000"
+                    placeholder="Breve resumen del viaje para listados y SEO"
+                    class="input"></textarea>
+            </label>
+
+            <label data-helper="Separadas por comas.">
+                Palabras clave
+                <input
+                    type="text"
+                    formControlName="keywords"
+                    placeholder="caravana, suiza, montaña"
+                    class="input" />
+            </label>
+
+            <label class="py-1">
+                <input type="checkbox" formControlName="allowComments" class="switch" />
+                <span>Permitir comentarios en este viaje</span>
+            </label>
+        </form>
+
+        <footer class="bg-muted flex shrink-0 items-center justify-between gap-0">
+            @if (!isNew()) {
+            <button
+                type="button"
+                [disabled]="deleting()"
+                (click)="deleteTrip()"
+                class="button button-fill-destructive bg-red-10 hover:bg-red-10-hover text-red-60 dark:bg-red-90 dark:hover:bg-red-90-hover dark:text-red-40">
+                @if (deleting()) {
+                <span class="spinner-alt"></span>
+                } @else {
+                <i class="ibm-trash-can"></i>
+                }
+                <span>Eliminar viaje</span>
+            </button>
+            } @else {
+            <div></div>
+            }
+            <button
+                type="button"
+                (click)="metadataOpen.set(false)"
+                class="button button-fill-primary">
+                <span>Hecho</span>
+            </button>
+        </footer>
+    </div>
+</div>
+} @if (pickerOpen()) {
 <app-media-picker
     title="Seleccionar portada del viaje"
     allowedType="image"
