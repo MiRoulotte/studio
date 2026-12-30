@@ -2,6 +2,7 @@
 @import "./theme.css";
 @import "./utilities.css";
 @import "./components.css";
+@import "./editor.css";
 
 @layer base {
     :root {

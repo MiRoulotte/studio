@@ -1,0 +1,466 @@
+/* Shared Tiptap / Blog Content Utilities (matching blog/src/components/shared/Content.astro) */
+.align-left {
+    text-align: left;
+}
+
+.align-center {
+    text-align: center;
+}
+
+.align-right {
+    text-align: right;
+}
+
+.align-justify {
+    text-align: justify;
+}
+
+.bold {
+    color: var(--color-foreground-variant);
+    font-weight: 600;
+}
+
+.italic {
+    font-style: italic;
+}
+
+.underline {
+    text-decoration: underline;
+}
+
+.strikethrough {
+    text-decoration: line-through;
+}
+
+.underline.strikethrough {
+    text-decoration: underline line-through;
+}
+
+.color-red {
+    color: light-dark(var(--color-red-60), var(--color-red-50));
+}
+
+.color-orange {
+    color: light-dark(var(--color-orange-60), var(--color-orange-50));
+}
+
+.color-yellow {
+    color: light-dark(var(--color-yellow-60), var(--color-yellow-50));
+}
+
+.color-green {
+    color: light-dark(var(--color-green-60), var(--color-green-50));
+}
+
+.color-teal {
+    color: light-dark(var(--color-teal-60), var(--color-teal-50));
+}
+
+.color-cyan {
+    color: light-dark(var(--color-cyan-60), var(--color-cyan-50));
+}
+
+.color-blue {
+    color: light-dark(var(--color-blue-60), var(--color-blue-50));
+}
+
+.color-purple {
+    color: light-dark(var(--color-purple-60), var(--color-purple-50));
+}
+
+.color-magenta {
+    color: light-dark(var(--color-magenta-60), var(--color-magenta-50));
+}
+
+.color-gray {
+    color: light-dark(var(--color-gray-60), var(--color-gray-50));
+}
+
+.aspect-ratio-1\/1 {
+    aspect-ratio: 1/1;
+}
+
+.aspect-ratio-2\/3 {
+    aspect-ratio: 2/3;
+}
+
+.aspect-ratio-3\/2 {
+    aspect-ratio: 3/2;
+}
+
+.aspect-ratio-3\/4 {
+    aspect-ratio: 3/4;
+}
+
+.aspect-ratio-4\/3 {
+    aspect-ratio: 4/3;
+}
+
+.aspect-ratio-9\/16 {
+    aspect-ratio: 9/16;
+}
+
+.aspect-ratio-16\/9 {
+    aspect-ratio: 16/9;
+}
+
+.aspect-ratio-9\/21 {
+    aspect-ratio: 9/21;
+}
+
+.aspect-ratio-21\/9 {
+    aspect-ratio: 21/9;
+}
+
+/* Tiptap Canvas */
+.tiptap-canvas .ProseMirror {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    outline: none;
+    background-color: var(--color-background);
+    padding: var(--space-view);
+    min-height: 24rem;
+}
+
+.tiptap-canvas .ProseMirror > * {
+    width: 100%;
+}
+
+.tiptap-canvas .ProseMirror > :first-child {
+    margin-top: 0;
+}
+
+.tiptap-canvas .ProseMirror > :last-child {
+    margin-bottom: 0;
+}
+
+.tiptap-canvas .ProseMirror h3 {
+    margin-top: calc(var(--space) * 3);
+    margin-bottom: var(--space);
+    color: var(--color-foreground);
+    font-weight: 600;
+    font-size: 1.25rem;
+    line-height: 1.4;
+    font-family: var(--font-sans);
+    text-align: left;
+}
+
+.tiptap-canvas .ProseMirror p {
+    margin-top: var(--space);
+    margin-bottom: var(--space);
+    color: var(--color-foreground-variant);
+    font-weight: 400;
+    font-size: 1rem;
+    line-height: 1.6;
+    font-family: var(--font-sans);
+}
+
+.tiptap-canvas .ProseMirror ul {
+    margin-top: var(--space);
+    margin-bottom: var(--space);
+    padding-left: 2rem;
+    list-style-type: disc;
+}
+
+.tiptap-canvas .ProseMirror ol {
+    margin-top: var(--space);
+    margin-bottom: var(--space);
+    padding-left: 2rem;
+    list-style-type: decimal;
+}
+
+.tiptap-canvas .ProseMirror li {
+    color: var(--color-foreground-variant);
+    font-size: 1rem;
+    line-height: 1.6;
+    text-align: left;
+}
+
+.tiptap-canvas .ProseMirror li > p {
+    margin: 0;
+}
+
+.tiptap-canvas .ProseMirror blockquote {
+    margin-top: calc(var(--space) * 2);
+    margin-bottom: calc(var(--space) * 2);
+    border-left: 2px solid var(--color-border);
+    padding-left: 1rem;
+    color: var(--color-foreground-variant);
+    font-style: italic;
+}
+
+.tiptap-canvas .ProseMirror hr {
+    margin-top: calc(var(--space) * 2);
+    margin-bottom: calc(var(--space) * 2);
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    width: 100%;
+}
+
+.tiptap-canvas .ProseMirror strong {
+    color: var(--color-foreground-variant);
+    font-weight: 600;
+}
+
+.tiptap-canvas .ProseMirror a {
+    cursor: text;
+    color: var(--color-accent);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.tiptap-canvas .ProseMirror p.is-editor-empty:first-child::before {
+    float: left;
+    height: 0;
+    pointer-events: none;
+    content: attr(data-placeholder);
+    color: var(--color-muted-foreground-variant);
+}
+
+.tiptap-canvas .ProseMirror .ProseMirror-selectednode {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+}
+
+/* Custom Media & Mosaic Blocks inside Editor */
+.tiptap-canvas .editor-image {
+    position: relative;
+    cursor: pointer;
+    margin-top: calc(var(--space) * 2);
+    margin-bottom: calc(var(--space) * 2);
+    background-color: var(--color-muted);
+    overflow: hidden;
+    user-select: none;
+}
+
+.tiptap-canvas .editor-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-height: 36rem;
+    object-fit: cover;
+}
+
+.tiptap-canvas .editor-image figcaption {
+    background-color: var(--color-muted);
+    padding: 0.5rem 0.75rem;
+    color: var(--color-muted-foreground-variant);
+    font-size: 0.75rem;
+    text-align: center;
+}
+
+.tiptap-canvas .editor-video {
+    display: flex;
+    position: relative;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    margin-top: calc(var(--space) * 2);
+    margin-bottom: calc(var(--space) * 2);
+    background-color: var(--color-muted);
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    user-select: none;
+}
+
+.tiptap-canvas .editor-video-thumb {
+    position: absolute;
+    inset: 0;
+    opacity: 0.65;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.tiptap-canvas .editor-video-overlay {
+    display: flex;
+    position: relative;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    z-index: 1;
+    background-color: var(--color-muted);
+    padding: 0.75rem 1.25rem;
+    max-width: 90%;
+    color: var(--color-foreground);
+    text-align: center;
+}
+
+.tiptap-canvas .editor-video-title {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tiptap-canvas .editor-mosaic {
+    display: grid;
+    grid-template-columns: repeat(var(--mosaic-cols, 2), minmax(0, 1fr));
+    grid-auto-rows: minmax(7rem, auto);
+    gap: calc(var(--space) * 2);
+    margin-top: calc(var(--space) * 2);
+    margin-bottom: calc(var(--space) * 2);
+    background-color: var(--color-muted);
+    padding: calc(var(--space) * 2);
+}
+
+.tiptap-canvas .editor-mosaic > .editor-image,
+.tiptap-canvas .editor-mosaic > .editor-video {
+    margin: 0;
+    aspect-ratio: auto;
+    width: 100%;
+    height: 100%;
+    min-height: 7rem;
+}
+
+.tiptap-canvas .editor-mosaic > .editor-image img {
+    max-height: none;
+}
+
+.tiptap-canvas .editor-mosaic > .col-1 {
+    grid-column: span 1 / span 1;
+}
+.tiptap-canvas .editor-mosaic > .col-2 {
+    grid-column: span 2 / span 2;
+}
+.tiptap-canvas .editor-mosaic > .col-3 {
+    grid-column: span 3 / span 3;
+}
+.tiptap-canvas .editor-mosaic > .col-4 {
+    grid-column: span 4 / span 4;
+}
+.tiptap-canvas .editor-mosaic > .col-5 {
+    grid-column: span 5 / span 5;
+}
+.tiptap-canvas .editor-mosaic > .col-6 {
+    grid-column: span 6 / span 6;
+}
+.tiptap-canvas .editor-mosaic > .col-7 {
+    grid-column: span 7 / span 7;
+}
+.tiptap-canvas .editor-mosaic > .col-8 {
+    grid-column: span 8 / span 8;
+}
+.tiptap-canvas .editor-mosaic > .col-9 {
+    grid-column: span 9 / span 9;
+}
+.tiptap-canvas .editor-mosaic > .col-10 {
+    grid-column: span 10 / span 10;
+}
+.tiptap-canvas .editor-mosaic > .col-11 {
+    grid-column: span 11 / span 11;
+}
+.tiptap-canvas .editor-mosaic > .col-12 {
+    grid-column: span 12 / span 12;
+}
+.tiptap-canvas .editor-mosaic > .col-13 {
+    grid-column: span 13 / span 13;
+}
+.tiptap-canvas .editor-mosaic > .col-14 {
+    grid-column: span 14 / span 14;
+}
+.tiptap-canvas .editor-mosaic > .col-15 {
+    grid-column: span 15 / span 15;
+}
+.tiptap-canvas .editor-mosaic > .col-16 {
+    grid-column: span 16 / span 16;
+}
+.tiptap-canvas .editor-mosaic > .col-17 {
+    grid-column: span 17 / span 17;
+}
+.tiptap-canvas .editor-mosaic > .col-18 {
+    grid-column: span 18 / span 18;
+}
+.tiptap-canvas .editor-mosaic > .col-19 {
+    grid-column: span 19 / span 19;
+}
+.tiptap-canvas .editor-mosaic > .col-20 {
+    grid-column: span 20 / span 20;
+}
+.tiptap-canvas .editor-mosaic > .col-21 {
+    grid-column: span 21 / span 21;
+}
+.tiptap-canvas .editor-mosaic > .col-22 {
+    grid-column: span 22 / span 22;
+}
+.tiptap-canvas .editor-mosaic > .col-23 {
+    grid-column: span 23 / span 23;
+}
+.tiptap-canvas .editor-mosaic > .col-24 {
+    grid-column: span 24 / span 24;
+}
+
+.tiptap-canvas .editor-mosaic > .row-1 {
+    grid-row: span 1 / span 1;
+}
+.tiptap-canvas .editor-mosaic > .row-2 {
+    grid-row: span 2 / span 2;
+}
+.tiptap-canvas .editor-mosaic > .row-3 {
+    grid-row: span 3 / span 3;
+}
+.tiptap-canvas .editor-mosaic > .row-4 {
+    grid-row: span 4 / span 4;
+}
+.tiptap-canvas .editor-mosaic > .row-5 {
+    grid-row: span 5 / span 5;
+}
+.tiptap-canvas .editor-mosaic > .row-6 {
+    grid-row: span 6 / span 6;
+}
+.tiptap-canvas .editor-mosaic > .row-7 {
+    grid-row: span 7 / span 7;
+}
+.tiptap-canvas .editor-mosaic > .row-8 {
+    grid-row: span 8 / span 8;
+}
+.tiptap-canvas .editor-mosaic > .row-9 {
+    grid-row: span 9 / span 9;
+}
+.tiptap-canvas .editor-mosaic > .row-10 {
+    grid-row: span 10 / span 10;
+}
+.tiptap-canvas .editor-mosaic > .row-11 {
+    grid-row: span 11 / span 11;
+}
+.tiptap-canvas .editor-mosaic > .row-12 {
+    grid-row: span 12 / span 12;
+}
+.tiptap-canvas .editor-mosaic > .row-13 {
+    grid-row: span 13 / span 13;
+}
+.tiptap-canvas .editor-mosaic > .row-14 {
+    grid-row: span 14 / span 14;
+}
+.tiptap-canvas .editor-mosaic > .row-15 {
+    grid-row: span 15 / span 15;
+}
+.tiptap-canvas .editor-mosaic > .row-16 {
+    grid-row: span 16 / span 16;
+}
+.tiptap-canvas .editor-mosaic > .row-17 {
+    grid-row: span 17 / span 17;
+}
+.tiptap-canvas .editor-mosaic > .row-18 {
+    grid-row: span 18 / span 18;
+}
+.tiptap-canvas .editor-mosaic > .row-19 {
+    grid-row: span 19 / span 19;
+}
+.tiptap-canvas .editor-mosaic > .row-20 {
+    grid-row: span 20 / span 20;
+}
+.tiptap-canvas .editor-mosaic > .row-21 {
+    grid-row: span 21 / span 21;
+}
+.tiptap-canvas .editor-mosaic > .row-22 {
+    grid-row: span 22 / span 22;
+}
+.tiptap-canvas .editor-mosaic > .row-23 {
+    grid-row: span 23 / span 23;
+}
+.tiptap-canvas .editor-mosaic > .row-24 {
+    grid-row: span 24 / span 24;
+}
