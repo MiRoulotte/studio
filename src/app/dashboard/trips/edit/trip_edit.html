@@ -169,18 +169,9 @@
         </label>
     </form>
 
-    <div class="bg-muted flex flex-col gap-2 p-(--space-view)">
-        <div class="flex items-center gap-2">
-            <i class="icon ibm-folder-details text-muted-foreground-variant"></i>
-            <h2 class="text-headline">Contenido</h2>
-        </div>
-        <p class="text-normal text-foreground-variant">
-            @if (!isNew()) { Este viaje tiene
-            <strong class="font-semibold">{{ contentCount() }}</strong>
-            {{ contentCount() === 1 ? "bloque guardado" : "bloques guardados" }}. } El editor Tiptap
-            v3 se integrará aquí en el siguiente módulo. Los bloques existentes se conservan
-            intactos al guardar metadatos.
-        </p>
+    <div class="flex flex-col gap-2">
+        <h2 class="text-label text-foreground-variant">Contenido</h2>
+        <app-tiptap-editor [content]="content()" (contentChange)="onContentChange($event)" />
     </div>
 
     @if (!isNew()) {

@@ -5,6 +5,7 @@ import { ContentPreviewRow } from "@components/content_preview_row/content_previ
 import { EmptyState } from "@components/empty_state/empty_state";
 import { MediaPickerModal } from "@components/media_picker/media_picker";
 import { PageHeader } from "@components/page_header/page_header";
+import { TiptapEditor } from "@components/tiptap_editor/tiptap_editor";
 import { ContentStatus, Media, MediaSummary, StagePreview, Trip } from "@models/api";
 import { ConfirmService } from "@services/confirm";
 import { StagesService } from "@services/stages";
@@ -29,7 +30,8 @@ const HTTPS_URL_PATTERN = /^(?:https:\/\/.+)?$/;
         PageHeader,
         EmptyState,
         MediaPickerModal,
-        ContentPreviewRow
+        ContentPreviewRow,
+        TiptapEditor
     ],
     templateUrl: "trip_edit.html"
 })
@@ -52,7 +54,7 @@ export class TripEditSection {
     readonly currentTrip = signal<Trip | null>(null);
     readonly stages = signal<StagePreview[]>([]);
     readonly cover = signal<MediaSummary | null>(null);
-    readonly contentCount = computed(() => this.currentTrip()?.content.length ?? 0);
+    readonly content = signal<unknown[]>([]);
 
     readonly headerTitle = computed(() => {
         if (this.isNew()) return "Nuevo viaje";
@@ -111,6 +113,7 @@ export class TripEditSection {
                 this.currentTrip.set(null);
                 this.stages.set([]);
                 this.cover.set(null);
+                this.content.set([]);
                 this.form.reset({
                     name: "",
                     title: "",
@@ -144,6 +147,10 @@ export class TripEditSection {
 
     removeCover(): void {
         this.cover.set(null);
+    }
+
+    onContentChange(nodes: unknown[]): void {
+        this.content.set(nodes);
     }
 
     editStage(stage: StagePreview): void {
@@ -189,6 +196,8 @@ export class TripEditSection {
             description: trimmedDescription || null,
             coverId: this.cover()?.id ?? null,
             videoUrl: trimmedVideo || null,
+            content: this.content(),
+            version: 2,
             keywords: parseKeywords(raw.keywords),
             status: raw.status,
             allowComments: raw.allowComments,
@@ -199,11 +208,7 @@ export class TripEditSection {
             const id = this.tripId();
 
             if (!id) {
-                const created = await this.tripsService.create({
-                    ...basePayload,
-                    content: [],
-                    version: 2
-                });
+                const created = await this.tripsService.create(basePayload);
 
                 this.toast.success("Viaje creado.");
                 await this.router.navigate(["/trips", created.id]);
@@ -274,6 +279,7 @@ export class TripEditSection {
         this.currentTrip.set(trip);
         this.stages.set(trip.stages);
         this.cover.set(trip.cover);
+        this.content.set(trip.content);
         this.form.reset({
             name: trip.name,
             title: trip.title,

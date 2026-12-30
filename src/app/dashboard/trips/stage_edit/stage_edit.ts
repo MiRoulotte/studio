@@ -3,6 +3,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from "@angula
 import { Router } from "@angular/router";
 import { MediaPickerModal } from "@components/media_picker/media_picker";
 import { PageHeader } from "@components/page_header/page_header";
+import { TiptapEditor } from "@components/tiptap_editor/tiptap_editor";
 import { ContentStatus, Media, MediaSummary, Stage } from "@models/api";
 import { ConfirmService } from "@services/confirm";
 import { StagesService } from "@services/stages";
@@ -19,7 +20,7 @@ const SLUG_PATTERN = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
 
 @Component({
     selector: "section-stage-edit",
-    imports: [ReactiveFormsModule, PageHeader, MediaPickerModal],
+    imports: [ReactiveFormsModule, PageHeader, MediaPickerModal, TiptapEditor],
     templateUrl: "stage_edit.html"
 })
 export class StageEditSection {
@@ -39,7 +40,7 @@ export class StageEditSection {
 
     readonly currentStage = signal<Stage | null>(null);
     readonly cover = signal<MediaSummary | null>(null);
-    readonly contentCount = computed(() => this.currentStage()?.content.length ?? 0);
+    readonly content = signal<unknown[]>([]);
 
     readonly headerTitle = computed(() => {
         if (this.isNew()) return "Nueva etapa";
@@ -86,6 +87,7 @@ export class StageEditSection {
             if (!stageId) {
                 this.currentStage.set(null);
                 this.cover.set(null);
+                this.content.set([]);
                 this.form.reset({
                     name: "",
                     title: "",
@@ -118,6 +120,10 @@ export class StageEditSection {
 
     removeCover(): void {
         this.cover.set(null);
+    }
+
+    onContentChange(nodes: unknown[]): void {
+        this.content.set(nodes);
     }
 
     async loadStage(tripId: string, stageId: string): Promise<void> {
@@ -153,6 +159,8 @@ export class StageEditSection {
             title: raw.title.trim(),
             description: trimmedDescription || null,
             coverId: this.cover()?.id ?? null,
+            content: this.content(),
+            version: 2,
             keywords: parseKeywords(raw.keywords),
             status: raw.status,
             allowComments: raw.allowComments,
@@ -164,11 +172,7 @@ export class StageEditSection {
             const stageId = this.stageId();
 
             if (!stageId) {
-                const created = await this.stagesService.create(tripId, {
-                    ...basePayload,
-                    content: [],
-                    version: 2
-                });
+                const created = await this.stagesService.create(tripId, basePayload);
 
                 this.toast.success("Etapa creada.");
                 await this.router.navigate(["/trips", tripId, "stages", created.id]);
@@ -217,6 +221,7 @@ export class StageEditSection {
     private applyStage(stage: Stage): void {
         this.currentStage.set(stage);
         this.cover.set(stage.cover);
+        this.content.set(stage.content);
         this.form.reset({
             name: stage.name,
             title: stage.title,
