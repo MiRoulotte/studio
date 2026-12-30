@@ -17,97 +17,26 @@ import { MediaPickerModal } from "@components/media_picker/media_picker";
 import { Media } from "@models/api";
 import { ToastService } from "@services/toast";
 import { Editor, type JSONContent } from "@tiptap/core";
-import { NodeSelection } from "@tiptap/pm/state";
 import {
     CARBON_TEXT_COLORS,
     createEditorExtensions,
     isSafeLinkUrl,
     isSafeMediaUrl
 } from "./extensions";
-import { insertMediaAdjacent, type AdjacentDirection } from "./mosaic_grid";
+import {
+    insertMosaicEdge,
+    insertMosaicSlot,
+    insertStandaloneAdjacent,
+    type AdjacentDirection
+} from "./mosaic_grid";
 import { MultimediaModal, type MultimediaSelection } from "./multimedia_modal";
 
 type MultimediaRequest =
     | { kind: "insert" }
-    | { kind: "adjacent"; pos: number; direction: AdjacentDirection }
-    | { kind: "replace"; pos: number }
-    | { kind: "mosaic-add"; pos: number };
-
-interface SlashMenuState {
-    query: string;
-    from: number;
-    to: number;
-    top: number;
-    left: number;
-}
-
-interface SlashCommand {
-    id: string;
-    label: string;
-    description: string;
-    icon: string;
-    keywords: string[];
-}
-
-interface HoveredBlock {
-    pos: number;
-    index: number;
-    total: number;
-    nodeSize: number;
-    top: number;
-}
-
-const SLASH_COMMANDS: SlashCommand[] = [
-    {
-        id: "heading",
-        label: "Título",
-        description: "Encabezado de sección (H3)",
-        icon: "ibm-text-bold",
-        keywords: ["titulo", "heading", "h3", "encabezado"]
-    },
-    {
-        id: "paragraph",
-        label: "Párrafo",
-        description: "Texto normal",
-        icon: "ibm-text-align-left",
-        keywords: ["parrafo", "texto", "paragraph"]
-    },
-    {
-        id: "bulletList",
-        label: "Lista con viñetas",
-        description: "Lista desordenada",
-        icon: "ibm-list-bulleted",
-        keywords: ["lista", "vinetas", "bullet", "ul"]
-    },
-    {
-        id: "orderedList",
-        label: "Lista numerada",
-        description: "Lista ordenada",
-        icon: "ibm-list-numbered",
-        keywords: ["lista", "numerada", "ordered", "ol"]
-    },
-    {
-        id: "blockquote",
-        label: "Cita",
-        description: "Bloque destacado",
-        icon: "ibm-quotes",
-        keywords: ["cita", "quote", "blockquote"]
-    },
-    {
-        id: "horizontalRule",
-        label: "Separador",
-        description: "Línea horizontal divisoria",
-        icon: "ibm-horizontal-view",
-        keywords: ["separador", "linea", "divider", "hr"]
-    },
-    {
-        id: "multimedia",
-        label: "Multimedia",
-        description: "Imagen o vídeo (galería o URL)",
-        icon: "ibm-media-library",
-        keywords: ["multimedia", "imagen", "foto", "video", "youtube", "mosaico", "galeria"]
-    }
-];
+    | { kind: "standalone-adjacent"; pos: number; direction: AdjacentDirection }
+    | { kind: "mosaic-edge"; pos: number; direction: AdjacentDirection }
+    | { kind: "mosaic-slot"; pos: number; row: number; col: number }
+    | { kind: "replace"; pos: number };
 
 const isSingleEmptyParagraph = (nodes: JSONContent[]): boolean => {
     if (nodes.length !== 1) return false;
@@ -155,11 +84,9 @@ export class TiptapEditor implements OnDestroy {
     private readonly toast = inject(ToastService);
 
     readonly content = input<unknown[]>([]);
-    readonly placeholder = input("Escribe tu historia o usa '/' para insertar bloques...");
+    readonly placeholder = input("Escribe tu historia...");
     readonly contentChange = output<unknown[]>();
 
-    private readonly editorSurface =
-        viewChild.required<ElementRef<HTMLDivElement>>("editorSurface");
     private readonly editorHost = viewChild.required<ElementRef<HTMLDivElement>>("editorHost");
     private readonly editor = signal<Editor | null>(null);
     private readonly editorTick = signal(0);
@@ -176,10 +103,6 @@ export class TiptapEditor implements OnDestroy {
     readonly videoThumbPickerOpen = signal(false);
     readonly videoEditThumbPickerOpen = signal(false);
     readonly linkModalOpen = signal(false);
-
-    readonly slashMenu = signal<SlashMenuState | null>(null);
-    readonly slashSelectedIndex = signal(0);
-    readonly hoveredBlock = signal<HoveredBlock | null>(null);
 
     readonly linkForm = new FormGroup({
         href: new FormControl("", { nonNullable: true, validators: [Validators.required] }),
@@ -198,32 +121,18 @@ export class TiptapEditor implements OnDestroy {
         if (!req) return "Insertar multimedia";
 
         switch (req.kind) {
-            case "adjacent":
+            case "standalone-adjacent":
+            case "mosaic-edge":
                 if (req.direction === "left") return "Añadir columna a la izquierda";
                 if (req.direction === "right") return "Añadir columna a la derecha";
                 return "Añadir fila debajo";
+            case "mosaic-slot":
+                return "Añadir al mosaico";
             case "replace":
                 return "Cambiar archivo multimedia";
-            case "mosaic-add":
-                return "Añadir al mosaico";
             default:
                 return "Insertar multimedia";
         }
-    });
-
-    readonly filteredSlashCommands = computed(() => {
-        const slash = this.slashMenu();
-
-        if (!slash) return [];
-
-        const q = slash.query.toLowerCase();
-
-        if (!q) return SLASH_COMMANDS;
-
-        return SLASH_COMMANDS.filter(
-            (cmd) =>
-                cmd.label.toLowerCase().includes(q) || cmd.keywords.some((kw) => kw.includes(q))
-        );
     });
 
     readonly activeColor = computed<string | null>(() => {
@@ -256,19 +165,11 @@ export class TiptapEditor implements OnDestroy {
                 element: hostEl,
                 extensions: createEditorExtensions(this.placeholder()),
                 content: toDocJson(this.content()),
-                editorProps: {
-                    handleKeyDown: (_view, event) => this.handleEditorKeyDown(event)
-                },
                 onTransaction: () => {
                     this.editorTick.update((tick) => tick + 1);
-                    this.syncSlashMenu();
                 },
                 onSelectionUpdate: () => {
                     this.editorTick.update((tick) => tick + 1);
-                    this.syncSlashMenu();
-                },
-                onBlur: () => {
-                    this.slashMenu.set(null);
                 },
                 onUpdate: ({ editor }) => {
                     this.editorTick.update((tick) => tick + 1);
@@ -277,7 +178,6 @@ export class TiptapEditor implements OnDestroy {
 
                     this.lastEmittedRef = emitted;
                     this.contentChange.emit(emitted);
-                    this.syncSlashMenu();
                 }
             });
 
@@ -328,174 +228,8 @@ export class TiptapEditor implements OnDestroy {
             this.videoEditPos.set(null);
             return;
         }
-        if (this.slashMenu()) {
-            this.slashMenu.set(null);
-            return;
-        }
         if (this.colorMenuOpen()) {
             this.colorMenuOpen.set(false);
-        }
-    }
-
-    @HostListener("window:scroll")
-    @HostListener("window:resize")
-    onViewportChange(): void {
-        if (this.slashMenu()) {
-            this.syncSlashMenu();
-        }
-    }
-
-    onSurfaceMouseMove(event: MouseEvent): void {
-        const instance = this.editor();
-
-        if (!instance || !instance.view) return;
-
-        const pmDom = instance.view.dom;
-        const target = event.target as HTMLElement | null;
-
-        if (!target) return;
-
-        if (target.closest(".editor-nv-bar, .editor-mosaic-bar, .editor-edge-add")) {
-            return;
-        }
-
-        let current: HTMLElement | null = target;
-
-        while (current && current.parentElement !== pmDom) {
-            current = current.parentElement;
-        }
-
-        if (!current) {
-            this.hoveredBlock.set(null);
-            return;
-        }
-
-        const children = Array.from(pmDom.children);
-        const index = children.indexOf(current);
-
-        if (index < 0 || index >= instance.state.doc.childCount) {
-            this.hoveredBlock.set(null);
-            return;
-        }
-
-        let pos = 0;
-
-        for (let i = 0; i < index; i += 1) {
-            pos += instance.state.doc.child(i).nodeSize;
-        }
-
-        const childNode = instance.state.doc.child(index);
-        const surfaceRect = this.editorSurface().nativeElement.getBoundingClientRect();
-        const blockRect = current.getBoundingClientRect();
-
-        this.hoveredBlock.set({
-            pos,
-            index,
-            total: instance.state.doc.childCount,
-            nodeSize: childNode.nodeSize,
-            top: Math.max(0, blockRect.top - surfaceRect.top)
-        });
-    }
-
-    onSurfaceMouseLeave(): void {
-        this.hoveredBlock.set(null);
-    }
-
-    insertBlockAfter(block: HoveredBlock): void {
-        const instance = this.editor();
-
-        if (!instance) return;
-
-        const insertPos = block.pos + block.nodeSize;
-
-        instance
-            .chain()
-            .focus()
-            .insertContentAt(insertPos, { type: "paragraph" })
-            .setTextSelection(insertPos + 1)
-            .run();
-        this.hoveredBlock.set(null);
-    }
-
-    moveBlock(block: HoveredBlock, direction: -1 | 1): void {
-        const instance = this.editor();
-
-        if (!instance) return;
-
-        const targetIndex = block.index + direction;
-
-        if (targetIndex < 0 || targetIndex >= instance.state.doc.childCount) return;
-
-        const { doc, tr } = instance.state;
-        const firstIdx = Math.min(block.index, targetIndex);
-        const secondIdx = Math.max(block.index, targetIndex);
-
-        let firstPos = 0;
-
-        for (let i = 0; i < firstIdx; i += 1) {
-            firstPos += doc.child(i).nodeSize;
-        }
-
-        const firstNode = doc.child(firstIdx);
-        const secondNode = doc.child(secondIdx);
-
-        tr.replaceWith(firstPos, firstPos + firstNode.nodeSize + secondNode.nodeSize, [
-            secondNode,
-            firstNode
-        ]);
-        instance.view.dispatch(tr);
-        this.hoveredBlock.set(null);
-    }
-
-    deleteBlock(block: HoveredBlock): void {
-        const instance = this.editor();
-
-        if (!instance) return;
-
-        if (instance.state.doc.childCount <= 1) {
-            instance.commands.setContent({ type: "doc", content: [{ type: "paragraph" }] });
-            this.hoveredBlock.set(null);
-            return;
-        }
-
-        const tr = instance.state.tr.delete(block.pos, block.pos + block.nodeSize);
-
-        instance.view.dispatch(tr);
-        instance.commands.focus();
-        this.hoveredBlock.set(null);
-    }
-
-    executeSlashCommand(cmd: SlashCommand): void {
-        const slash = this.slashMenu();
-        const instance = this.editor();
-
-        if (!slash || !instance) return;
-
-        this.slashMenu.set(null);
-        instance.chain().focus().deleteRange({ from: slash.from, to: slash.to }).run();
-
-        switch (cmd.id) {
-            case "heading":
-                instance.chain().focus().setHeading({ level: 3 }).run();
-                break;
-            case "paragraph":
-                instance.chain().focus().setParagraph().run();
-                break;
-            case "bulletList":
-                instance.chain().focus().toggleBulletList().run();
-                break;
-            case "orderedList":
-                instance.chain().focus().toggleOrderedList().run();
-                break;
-            case "blockquote":
-                instance.chain().focus().toggleBlockquote().run();
-                break;
-            case "horizontalRule":
-                instance.chain().focus().setHorizontalRule().run();
-                break;
-            case "multimedia":
-                this.openMultimediaModal({ kind: "insert" });
-                break;
         }
     }
 
@@ -640,13 +374,18 @@ export class TiptapEditor implements OnDestroy {
             return;
         }
 
-        if (request.kind === "adjacent") {
-            insertMediaAdjacent(instance, request.pos, request.direction, nodeJson);
+        if (request.kind === "standalone-adjacent") {
+            insertStandaloneAdjacent(instance, request.pos, request.direction, nodeJson);
             return;
         }
 
-        if (request.kind === "mosaic-add") {
-            this.appendNodeToMosaicAt(request.pos, nodeJson);
+        if (request.kind === "mosaic-edge") {
+            insertMosaicEdge(instance, request.pos, request.direction, nodeJson);
+            return;
+        }
+
+        if (request.kind === "mosaic-slot") {
+            insertMosaicSlot(instance, request.pos, request.row, request.col, nodeJson);
             return;
         }
 
@@ -741,102 +480,6 @@ export class TiptapEditor implements OnDestroy {
         }));
     }
 
-    private handleEditorKeyDown(event: KeyboardEvent): boolean {
-        const slash = this.slashMenu();
-
-        if (!slash) return false;
-
-        const commands = this.filteredSlashCommands();
-
-        if (event.key === "ArrowDown") {
-            event.preventDefault();
-            if (commands.length > 0) {
-                this.slashSelectedIndex.update((i) => (i + 1) % commands.length);
-            }
-            return true;
-        }
-
-        if (event.key === "ArrowUp") {
-            event.preventDefault();
-            if (commands.length > 0) {
-                this.slashSelectedIndex.update((i) => (i - 1 + commands.length) % commands.length);
-            }
-            return true;
-        }
-
-        if (event.key === "Enter") {
-            event.preventDefault();
-            const chosen = commands[this.slashSelectedIndex()];
-
-            if (chosen) {
-                this.executeSlashCommand(chosen);
-            }
-            return true;
-        }
-
-        if (event.key === "Escape") {
-            event.preventDefault();
-            this.slashMenu.set(null);
-            return true;
-        }
-
-        return false;
-    }
-
-    private syncSlashMenu(): void {
-        const instance = this.editor();
-
-        if (!instance || !instance.view) {
-            this.slashMenu.set(null);
-            return;
-        }
-
-        const { selection } = instance.state;
-
-        if (!selection.empty || selection instanceof NodeSelection) {
-            this.slashMenu.set(null);
-            return;
-        }
-
-        const { $from } = selection;
-
-        if (!$from.parent.isTextblock) {
-            this.slashMenu.set(null);
-            return;
-        }
-
-        const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc");
-        const match = /(?:^|\s)\/([^\s]*)$/.exec(textBefore);
-
-        if (!match) {
-            this.slashMenu.set(null);
-            return;
-        }
-
-        const query = match[1];
-        const slashOffset = match[0].startsWith(" ") ? match.index + 1 : match.index;
-        const from = $from.start() + slashOffset;
-        const to = $from.pos;
-
-        try {
-            const coords = instance.view.coordsAtPos(to);
-            const maxLeft = Math.max(16, window.innerWidth - 272);
-            const left = Math.min(maxLeft, Math.max(16, coords.left));
-            const fitsBelow = coords.bottom + 328 < window.innerHeight;
-            const top = fitsBelow ? coords.bottom + 6 : Math.max(12, coords.top - 260);
-
-            const previousQuery = this.slashMenu()?.query;
-
-            if (previousQuery !== query) {
-                this.slashSelectedIndex.set(0);
-            }
-
-            this.slashMenu.set({ query, from, to, top, left });
-        } catch {
-            this.slashMenu.set(null);
-        }
-    }
-
     private bindNodeViewEvents(dom: HTMLElement): void {
         const listen = (eventName: string, handler: (detail: Record<string, unknown>) => void) => {
             const listener = (event: Event) => {
@@ -851,7 +494,7 @@ export class TiptapEditor implements OnDestroy {
             this.eventCleanups.push(() => dom.removeEventListener(eventName, listener));
         };
 
-        listen("editor:media-add-adjacent", (detail) => {
+        listen("editor:standalone-add-adjacent", (detail) => {
             const pos = detail["pos"];
             const dir = detail["direction"];
 
@@ -859,19 +502,35 @@ export class TiptapEditor implements OnDestroy {
                 typeof pos === "number" &&
                 (dir === "left" || dir === "right" || dir === "bottom")
             ) {
-                this.openMultimediaModal({ kind: "adjacent", pos, direction: dir });
+                this.openMultimediaModal({ kind: "standalone-adjacent", pos, direction: dir });
+            }
+        });
+
+        listen("editor:mosaic-edge-add", (detail) => {
+            const pos = detail["pos"];
+            const dir = detail["direction"];
+
+            if (
+                typeof pos === "number" &&
+                (dir === "left" || dir === "right" || dir === "bottom")
+            ) {
+                this.openMultimediaModal({ kind: "mosaic-edge", pos, direction: dir });
+            }
+        });
+
+        listen("editor:mosaic-slot-add", (detail) => {
+            const pos = detail["pos"];
+            const row = detail["row"];
+            const col = detail["col"];
+
+            if (typeof pos === "number" && typeof row === "number" && typeof col === "number") {
+                this.openMultimediaModal({ kind: "mosaic-slot", pos, row, col });
             }
         });
 
         listen("editor:media-replace", (detail) => {
             if (typeof detail["pos"] === "number") {
                 this.openMultimediaModal({ kind: "replace", pos: detail["pos"] });
-            }
-        });
-
-        listen("editor:mosaic-add-media", (detail) => {
-            if (typeof detail["pos"] === "number") {
-                this.openMultimediaModal({ kind: "mosaic-add", pos: detail["pos"] });
             }
         });
 
@@ -909,19 +568,5 @@ export class TiptapEditor implements OnDestroy {
         const tr = instance.state.tr.setNodeMarkup(pos, undefined, updater({ ...node.attrs }));
 
         instance.view.dispatch(tr);
-    }
-
-    private appendNodeToMosaicAt(mosaicPos: number, content: JSONContent): void {
-        const instance = this.editor();
-
-        if (!instance) return;
-
-        const mosaicNode = instance.state.doc.nodeAt(mosaicPos);
-
-        if (!mosaicNode || mosaicNode.type.name !== "mosaic") return;
-
-        const insertPos = mosaicPos + mosaicNode.nodeSize - 1;
-
-        instance.chain().focus().insertContentAt(insertPos, content).run();
     }
 }

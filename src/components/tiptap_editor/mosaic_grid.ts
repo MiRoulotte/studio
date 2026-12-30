@@ -3,6 +3,11 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 export type AdjacentDirection = "left" | "right" | "bottom";
 
+export interface EmptyMosaicSlot {
+    row: number;
+    col: number;
+}
+
 interface GridPlacement {
     index: number;
     row: number;
@@ -30,8 +35,6 @@ const gcd = (a: number, b: number): number => {
 
     return x || 1;
 };
-
-const lcm = (a: number, b: number): number => Math.abs((a * b) / gcd(a, b));
 
 export const clampSpan = (val: unknown, fallback = 1, max = 24): number => {
     const num = typeof val === "number" ? val : Number(val);
@@ -88,7 +91,7 @@ const cleanNewMedia = (media: JSONContent): JSONContent => ({
     }
 });
 
-const layoutMosaic = (
+export const layoutMosaic = (
     template: number,
     items: Array<{ cols: number; rows: number }>
 ): GridPlacement[] => {
@@ -191,26 +194,48 @@ const normalizeMosaicItems = (
     return { template: clampSpan(template, 1, 24), items };
 };
 
-const isCleanHorizontalBand = (
-    placements: GridPlacement[],
-    template: number,
-    row: number,
-    targetRows: number
-): boolean => {
-    const spansIntoRow = placements.some((p) => p.row < row && p.row + p.rows > row);
+export const computeEmptyMosaicSlots = (node: ProseMirrorNode): EmptyMosaicSlot[] => {
+    const template = clampSpan(node.attrs["template"], 2, 24);
+    const items: Array<{ cols: number; rows: number }> = [];
 
-    if (spansIntoRow) return false;
+    for (let i = 0; i < node.childCount; i += 1) {
+        const child = node.child(i);
 
-    const sameRow = placements.filter((p) => p.row === row);
+        items.push({
+            cols: clampSpan(child.attrs["cols"], 1, template),
+            rows: clampSpan(child.attrs["rows"], 1, 24)
+        });
+    }
 
-    if (sameRow.some((p) => p.rows !== targetRows)) return false;
+    if (items.length === 0) return [];
 
-    const colSum = sameRow.reduce((acc, p) => acc + p.cols, 0);
+    const placements = layoutMosaic(template, items);
+    const occupied = new Set<string>();
+    let maxRow = 0;
 
-    return colSum === template;
+    for (const p of placements) {
+        for (let r = p.row; r < p.row + p.rows; r += 1) {
+            if (r > maxRow) maxRow = r;
+            for (let c = p.col; c < p.col + p.cols; c += 1) {
+                occupied.add(`${r}:${c}`);
+            }
+        }
+    }
+
+    const empty: EmptyMosaicSlot[] = [];
+
+    for (let row = 0; row <= maxRow; row += 1) {
+        for (let col = 0; col < template; col += 1) {
+            if (!occupied.has(`${row}:${col}`)) {
+                empty.push({ row, col });
+            }
+        }
+    }
+
+    return empty;
 };
 
-export const insertMediaAdjacent = (
+export const insertStandaloneAdjacent = (
     editor: Editor,
     pos: number,
     direction: AdjacentDirection,
@@ -223,30 +248,34 @@ export const insertMediaAdjacent = (
         return;
     }
 
-    const $pos = doc.resolve(pos);
+    const existingJson = toMediaJson(target, { cols: null, rows: null, aspectRatio: null });
     const newMedia = cleanNewMedia(newMediaRaw);
+    const template = direction === "bottom" ? 1 : 2;
+    const content = direction === "left" ? [newMedia, existingJson] : [existingJson, newMedia];
 
-    if ($pos.parent.type.name !== "mosaic") {
-        const existingJson = toMediaJson(target, { cols: null, rows: null, aspectRatio: null });
-        const template = direction === "bottom" ? 1 : 2;
-        const content = direction === "left" ? [newMedia, existingJson] : [existingJson, newMedia];
+    editor
+        .chain()
+        .focus()
+        .insertContentAt(
+            { from: pos, to: pos + target.nodeSize },
+            { type: "mosaic", attrs: { template }, content }
+        )
+        .run();
+};
 
-        editor
-            .chain()
-            .focus()
-            .insertContentAt(
-                { from: pos, to: pos + target.nodeSize },
-                { type: "mosaic", attrs: { template }, content }
-            )
-            .run();
-        return;
-    }
+export const insertMosaicEdge = (
+    editor: Editor,
+    mosaicPos: number,
+    direction: AdjacentDirection,
+    newMediaRaw: JSONContent
+): void => {
+    const { doc } = editor.state;
+    const mosaicNode = doc.nodeAt(mosaicPos);
 
-    const mosaicNode = $pos.parent;
-    const mosaicPos = $pos.before($pos.depth);
+    if (!mosaicNode || mosaicNode.type.name !== "mosaic") return;
+
     let template = clampSpan(mosaicNode.attrs["template"], 2, 24);
-    const targetIndex = $pos.index($pos.depth);
-
+    const newMedia = cleanNewMedia(newMediaRaw);
     const children: MosaicItemEntry[] = [];
 
     for (let i = 0; i < mosaicNode.childCount; i += 1) {
@@ -260,158 +289,33 @@ export const insertMediaAdjacent = (
     }
 
     const placements = layoutMosaic(template, children);
-    const tp = placements[targetIndex];
 
-    if (!tp) return;
+    if (direction === "left") {
+        template = Math.min(24, template + 1);
+        children.splice(0, 0, { json: newMedia, cols: 1, rows: 1 });
+    } else if (direction === "right") {
+        template = Math.min(24, template + 1);
+        const row0End = placements
+            .filter((p) => p.row === 0)
+            .reduce((max, p) => Math.max(max, p.index + 1), 0);
 
-    if (direction === "left" || direction === "right") {
-        if (children[targetIndex].cols >= 2) {
-            const totalCols = children[targetIndex].cols;
-            const leftCols = Math.ceil(totalCols / 2);
-            const rightCols = totalCols - leftCols;
-            const rows = children[targetIndex].rows;
-
-            if (direction === "right") {
-                children[targetIndex].cols = leftCols;
-                children.splice(targetIndex + 1, 0, { json: newMedia, cols: rightCols, rows });
-            } else {
-                children[targetIndex].cols = rightCols;
-                children.splice(targetIndex, 0, { json: newMedia, cols: leftCols, rows });
-            }
-        } else {
-            const sameRow = placements.filter((p) => p.row === tp.row);
-            const sameRowIndices = new Set(sameRow.map((p) => p.index));
-
-            if (sameRow.length === children.length) {
-                template = Math.min(24, template + 1);
-                const insertIdx = direction === "left" ? targetIndex : targetIndex + 1;
-
-                children.splice(insertIdx, 0, { json: newMedia, cols: 1, rows: tp.rows });
-            } else {
-                const newRowCount = sameRow.length + 1;
-                const candidateTemplate = lcm(template, newRowCount);
-                const cleanBand = isCleanHorizontalBand(placements, template, tp.row, tp.rows);
-
-                if (cleanBand && candidateTemplate <= 24) {
-                    const scale = candidateTemplate / template;
-                    const targetCellCols = candidateTemplate / newRowCount;
-                    const allSameRowSquares = sameRow.every((p) => p.cols === 1 && p.rows === 1);
-                    const targetCellRows =
-                        allSameRowSquares && template >= 2
-                            ? targetCellCols
-                            : Math.max(1, Math.min(24, Math.round(tp.rows * scale)));
-
-                    for (let i = 0; i < children.length; i += 1) {
-                        if (sameRowIndices.has(i)) {
-                            children[i].cols = targetCellCols;
-                            children[i].rows = targetCellRows;
-                        } else {
-                            children[i].cols = Math.min(24, children[i].cols * scale);
-                            if (template >= 2) {
-                                children[i].rows = Math.min(24, children[i].rows * scale);
-                            }
-                        }
-                    }
-
-                    const insertIdx = direction === "left" ? targetIndex : targetIndex + 1;
-
-                    children.splice(insertIdx, 0, {
-                        json: newMedia,
-                        cols: targetCellCols,
-                        rows: targetCellRows
-                    });
-                    template = candidateTemplate;
-                } else {
-                    template = Math.min(24, template + 1);
-                    const otherRows = new Map<number, GridPlacement[]>();
-
-                    for (const p of placements) {
-                        if (p.row === tp.row) continue;
-                        const list = otherRows.get(p.row) ?? [];
-
-                        list.push(p);
-                        otherRows.set(p.row, list);
-                    }
-
-                    const oldTemplate = template - 1;
-
-                    for (const list of otherRows.values()) {
-                        const rowSum = list.reduce((acc, p) => acc + p.cols, 0);
-
-                        if (rowSum === oldTemplate) {
-                            const rightmost = list.reduce((best, p) =>
-                                p.col > best.col ? p : best
-                            );
-
-                            children[rightmost.index].cols = Math.min(
-                                24,
-                                children[rightmost.index].cols + 1
-                            );
-                        }
-                    }
-
-                    const insertIdx = direction === "left" ? targetIndex : targetIndex + 1;
-
-                    children.splice(insertIdx, 0, { json: newMedia, cols: 1, rows: tp.rows });
-                }
-            }
-        }
+        children.splice(row0End, 0, { json: newMedia, cols: 1, rows: 1 });
     } else {
-        const nextRow = tp.row + tp.rows;
-        const occupied = new Set<string>();
-        let nextRowHasItem = false;
+        const emptySlots = computeEmptyMosaicSlots(mosaicNode);
+        const maxRow = placements.reduce((m, p) => Math.max(m, p.row + p.rows - 1), 0);
+        const lastRowHasEmpty = emptySlots.some((s) => s.row === maxRow);
 
-        for (const p of placements) {
-            for (let r = p.row; r < p.row + p.rows; r += 1) {
-                for (let c = p.col; c < p.col + p.cols; c += 1) {
-                    occupied.add(`${r}:${c}`);
-                    if (r === nextRow) {
-                        nextRowHasItem = true;
-                    }
-                }
-            }
-        }
-
-        let slotFree = true;
-
-        for (let c = tp.col; c < tp.col + tp.cols; c += 1) {
-            if (occupied.has(`${nextRow}:${c}`)) {
-                slotFree = false;
-                break;
-            }
-        }
-
-        if (slotFree && nextRowHasItem) {
-            let insertIdx = 0;
-
-            for (const p of placements) {
-                const beforeTarget = p.row < nextRow || (p.row === nextRow && p.col < tp.col);
-
-                if (beforeTarget && p.index + 1 > insertIdx) {
-                    insertIdx = p.index + 1;
-                }
-            }
-
-            children.splice(insertIdx, 0, { json: newMedia, cols: tp.cols, rows: 1 });
+        if (lastRowHasEmpty) {
+            children.push({ json: newMedia, cols: template, rows: 1 });
         } else {
-            const bandBottom = tp.row + tp.rows - 1;
-            let insertAfter = 0;
-
-            for (const p of placements) {
-                if (p.row <= bandBottom && p.index + 1 > insertAfter) {
-                    insertAfter = p.index + 1;
-                }
-            }
-
-            children.splice(insertAfter, 0, { json: newMedia, cols: template, rows: tp.rows });
+            children.push({ json: newMedia, cols: 1, rows: 1 });
         }
     }
 
-    const normalized = normalizeMosaicItems(template, children);
     const mosaicJson: JSONContent = {
         type: "mosaic",
-        attrs: { template: normalized.template },
-        content: normalized.items.map(applySpanAttrs)
+        attrs: { template },
+        content: children.map(applySpanAttrs)
     };
 
     editor
@@ -419,6 +323,88 @@ export const insertMediaAdjacent = (
         .focus()
         .insertContentAt({ from: mosaicPos, to: mosaicPos + mosaicNode.nodeSize }, mosaicJson)
         .run();
+};
+
+export const insertMosaicSlot = (
+    editor: Editor,
+    mosaicPos: number,
+    targetRow: number,
+    targetCol: number,
+    newMediaRaw: JSONContent
+): void => {
+    const { doc } = editor.state;
+    const mosaicNode = doc.nodeAt(mosaicPos);
+
+    if (!mosaicNode || mosaicNode.type.name !== "mosaic") return;
+
+    const template = clampSpan(mosaicNode.attrs["template"], 2, 24);
+    const newMedia = cleanNewMedia(newMediaRaw);
+    const children: MosaicItemEntry[] = [];
+
+    for (let i = 0; i < mosaicNode.childCount; i += 1) {
+        const child = mosaicNode.child(i);
+
+        children.push({
+            json: toMediaJson(child, { aspectRatio: null }),
+            cols: clampSpan(child.attrs["cols"], 1, template),
+            rows: clampSpan(child.attrs["rows"], 1, 24)
+        });
+    }
+
+    const placements = layoutMosaic(template, children);
+    let insertIdx = 0;
+
+    for (const p of placements) {
+        const beforeTarget = p.row < targetRow || (p.row === targetRow && p.col < targetCol);
+
+        if (beforeTarget && p.index + 1 > insertIdx) {
+            insertIdx = p.index + 1;
+        }
+    }
+
+    children.splice(insertIdx, 0, { json: newMedia, cols: 1, rows: 1 });
+
+    const mosaicJson: JSONContent = {
+        type: "mosaic",
+        attrs: { template },
+        content: children.map(applySpanAttrs)
+    };
+
+    editor
+        .chain()
+        .focus()
+        .insertContentAt({ from: mosaicPos, to: mosaicPos + mosaicNode.nodeSize }, mosaicJson)
+        .run();
+};
+
+export const setMediaSpan = (
+    editor: Editor,
+    pos: number | undefined,
+    cols: number,
+    rows: number
+): void => {
+    if (pos === undefined) return;
+
+    const { doc } = editor.state;
+    const node = doc.nodeAt(pos);
+
+    if (!node) return;
+
+    const $pos = doc.resolve(pos);
+
+    if ($pos.parent.type.name !== "mosaic") return;
+
+    const maxCols = clampSpan($pos.parent.attrs["template"], 2, 24);
+    const clampedCols = Math.min(maxCols, Math.max(1, Math.round(cols)));
+    const clampedRows = Math.min(24, Math.max(1, Math.round(rows)));
+
+    const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
+        ...node.attrs,
+        cols: clampedCols === 1 ? null : clampedCols,
+        rows: clampedRows === 1 ? null : clampedRows
+    });
+
+    editor.view.dispatch(tr);
 };
 
 export const deleteMediaNode = (editor: Editor, pos: number | undefined): void => {
@@ -497,36 +483,4 @@ export const deleteMediaNode = (editor: Editor, pos: number | undefined): void =
         .focus()
         .insertContentAt({ from: mosaicPos, to: mosaicPos + mosaicNode.nodeSize }, mosaicJson)
         .run();
-};
-
-export const stepMediaSpan = (
-    editor: Editor,
-    pos: number | undefined,
-    axis: "cols" | "rows",
-    delta: -1 | 1
-): void => {
-    if (pos === undefined) return;
-
-    const { doc } = editor.state;
-    const node = doc.nodeAt(pos);
-
-    if (!node) return;
-
-    const $pos = doc.resolve(pos);
-
-    if ($pos.parent.type.name !== "mosaic") return;
-
-    const maxCols = clampSpan($pos.parent.attrs["template"], 2, 24);
-    const max = axis === "cols" ? maxCols : 24;
-    const current = clampSpan(node.attrs[axis], 1, max);
-    const next = Math.min(max, Math.max(1, current + delta));
-
-    if (next === current) return;
-
-    const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
-        ...node.attrs,
-        [axis]: next === 1 ? null : next
-    });
-
-    editor.view.dispatch(tr);
 };

@@ -2,7 +2,9 @@ import { Extension, mergeAttributes, Node, type AnyExtension } from "@tiptap/cor
 import TextAlign from "@tiptap/extension-text-align";
 import { TextStyle } from "@tiptap/extension-text-style";
 import { Placeholder } from "@tiptap/extensions";
+import { NodeSelection, Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
+import { clampSpan, deleteMediaNode } from "./mosaic_grid";
 import { createImageNodeView, createMosaicNodeView, createVideoNodeView } from "./node_views";
 
 export interface TiptapMark {
@@ -312,6 +314,24 @@ export const ImageBlock = Node.create({
         return ["figure", figureAttrs, ...children] as any;
     },
 
+    addKeyboardShortcuts() {
+        const handleDelete = () => {
+            const { selection } = this.editor.state;
+
+            if (selection instanceof NodeSelection && selection.node.type.name === this.name) {
+                deleteMediaNode(this.editor, selection.from);
+                return true;
+            }
+
+            return false;
+        };
+
+        return {
+            Backspace: handleDelete,
+            Delete: handleDelete
+        };
+    },
+
     addNodeView() {
         return createImageNodeView();
     }
@@ -396,6 +416,24 @@ export const VideoBlock = Node.create({
         return ["div", wrapperAttrs, ...children] as any;
     },
 
+    addKeyboardShortcuts() {
+        const handleDelete = () => {
+            const { selection } = this.editor.state;
+
+            if (selection instanceof NodeSelection && selection.node.type.name === this.name) {
+                deleteMediaNode(this.editor, selection.from);
+                return true;
+            }
+
+            return false;
+        };
+
+        return {
+            Backspace: handleDelete,
+            Delete: handleDelete
+        };
+    },
+
     addNodeView() {
         return createVideoNodeView();
     }
@@ -454,6 +492,94 @@ export const MosaicBlock = Node.create({
         ];
     },
 
+    addProseMirrorPlugins() {
+        return [
+            new Plugin({
+                appendTransaction: (_transactions, _oldState, newState) => {
+                    const ops: Array<() => void> = [];
+                    const tr = newState.tr;
+
+                    newState.doc.forEach((node, offset) => {
+                        if (node.type.name === "mosaic") {
+                            if (node.childCount === 0) {
+                                ops.push(() => {
+                                    tr.delete(offset, offset + node.nodeSize);
+                                });
+                                return;
+                            }
+
+                            if (node.childCount === 1) {
+                                const child = node.firstChild!;
+                                const cleaned = child.type.create(
+                                    { ...child.attrs, cols: null, rows: null },
+                                    child.content,
+                                    child.marks
+                                );
+
+                                ops.push(() => {
+                                    tr.replaceWith(offset, offset + node.nodeSize, cleaned);
+                                });
+                                return;
+                            }
+
+                            const template = clampSpan(node.attrs["template"], 2, 24);
+                            let childOffset = offset + 1;
+
+                            for (let i = 0; i < node.childCount; i += 1) {
+                                const child = node.child(i);
+                                const pos = childOffset;
+                                const rawCols = child.attrs["cols"];
+                                const hasRatio = child.attrs["aspectRatio"] !== null;
+                                const colsTooWide =
+                                    typeof rawCols === "number" && rawCols > template;
+
+                                if (hasRatio || colsTooWide) {
+                                    const nextAttrs = {
+                                        ...child.attrs,
+                                        aspectRatio: null,
+                                        cols: colsTooWide
+                                            ? template === 1
+                                                ? null
+                                                : template
+                                            : rawCols
+                                    };
+
+                                    ops.push(() => {
+                                        tr.setNodeMarkup(pos, undefined, nextAttrs);
+                                    });
+                                }
+
+                                childOffset += child.nodeSize;
+                            }
+                            return;
+                        }
+
+                        if (
+                            (node.type.name === "image" || node.type.name === "video") &&
+                            (node.attrs["cols"] !== null || node.attrs["rows"] !== null)
+                        ) {
+                            ops.push(() => {
+                                tr.setNodeMarkup(offset, undefined, {
+                                    ...node.attrs,
+                                    cols: null,
+                                    rows: null
+                                });
+                            });
+                        }
+                    });
+
+                    if (ops.length === 0) return null;
+
+                    for (let i = ops.length - 1; i >= 0; i -= 1) {
+                        ops[i]();
+                    }
+
+                    return tr;
+                }
+            })
+        ];
+    },
+
     addNodeView() {
         return createMosaicNodeView();
     }
@@ -479,7 +605,7 @@ export const createEditorExtensions = (placeholderText?: string): AnyExtension[]
     TextStyle,
     CarbonColor,
     Placeholder.configure({
-        placeholder: placeholderText ?? "Escribe tu historia o inserta bloques desde la barra..."
+        placeholder: placeholderText ?? "Escribe tu historia..."
     }),
     ImageBlock,
     VideoBlock,
