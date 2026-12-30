@@ -4,9 +4,10 @@ import { ASPECT_RATIOS, isSafeMediaUrl } from "./extensions";
 import {
     addMosaicEmptyEdge,
     addStandaloneEmptyEdge,
+    canRemoveMosaicEdge,
     clampSpan,
     computeResizeBounds,
-    deleteMediaNode,
+    removeMosaicEdge,
     resizeMosaicItem,
     type AdjacentDirection,
     type ResizeSide
@@ -23,21 +24,6 @@ const STANDALONE_RATIOS = [
     { value: "9/16", num: 9 / 16 },
     { value: "9/21", num: 9 / 21 }
 ] as const;
-
-const createDragGrip = (): HTMLDivElement => {
-    const grip = document.createElement("div");
-
-    grip.className = "editor-nv-grip";
-    grip.title = "Arrastra para mover";
-    grip.setAttribute("aria-label", "Arrastra para mover");
-
-    const icon = document.createElement("i");
-
-    icon.className = "ibm-draggable";
-    grip.appendChild(icon);
-
-    return grip;
-};
 
 const createIconButton = (
     iconClass: string,
@@ -68,8 +54,8 @@ const createIconButton = (
     return btn;
 };
 
-const createEdgeAddButton = (
-    direction: AdjacentDirection,
+const createEdgeActionButton = (
+    iconClass: string,
     title: string,
     onClick: () => void
 ): HTMLButtonElement => {
@@ -79,11 +65,11 @@ const createEdgeAddButton = (
     btn.title = title;
     btn.setAttribute("aria-label", title);
     btn.setAttribute("contenteditable", "false");
-    btn.className = `editor-edge-add editor-edge-${direction}`;
+    btn.className = "editor-edge-btn";
 
     const icon = document.createElement("i");
 
-    icon.className = "ibm-add";
+    icon.className = iconClass;
     btn.appendChild(icon);
 
     btn.addEventListener("mousedown", (e) => {
@@ -92,8 +78,22 @@ const createEdgeAddButton = (
     btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        onClick();
+        if (!btn.disabled) {
+            onClick();
+        }
     });
+
+    return btn;
+};
+
+const createEdgeAddButton = (
+    direction: AdjacentDirection,
+    title: string,
+    onClick: () => void
+): HTMLButtonElement => {
+    const btn = createEdgeActionButton("ibm-add", title, onClick);
+
+    btn.className = `editor-edge-add editor-edge-${direction}`;
 
     return btn;
 };
@@ -157,7 +157,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean => {
 
     return Boolean(
         target.closest(
-            "button, input, select, option, label, .editor-nv-bar, .editor-edge-add, .editor-resize-handle, .editor-mosaic-slot-add, .editor-mosaic-slot-remove"
+            "button, input, select, option, label, .editor-nv-bar, .editor-edge-add, .editor-edge-group, .editor-resize-handle, .editor-mosaic-slot-add"
         )
     );
 };
@@ -507,7 +507,6 @@ export const createImageNodeView = (): NodeViewRenderer => {
             }
         );
 
-        bar.appendChild(createDragGrip());
         bar.appendChild(captionInput);
         bar.appendChild(ratioSelect);
         bar.appendChild(replaceBtn);
@@ -695,7 +694,6 @@ export const createVideoNodeView = (): NodeViewRenderer => {
             });
         });
 
-        bar.appendChild(createDragGrip());
         bar.appendChild(ratioSelect);
         bar.appendChild(spacer);
         bar.appendChild(thumbBtn);
@@ -825,27 +823,7 @@ export const createMosaicSlotNodeView = (): NodeViewRenderer => {
             }
         });
 
-        const removeBtn = document.createElement("button");
-
-        removeBtn.type = "button";
-        removeBtn.className = "editor-mosaic-slot-remove";
-        removeBtn.title = "Quitar hueco";
-        removeBtn.setAttribute("aria-label", "Quitar hueco");
-        removeBtn.setAttribute("contenteditable", "false");
-
-        const removeIcon = document.createElement("i");
-
-        removeIcon.className = "ibm-close";
-        removeBtn.appendChild(removeIcon);
-        removeBtn.addEventListener("mousedown", (e) => e.stopPropagation());
-        removeBtn.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            deleteMediaNode(editor, getPos());
-        });
-
         dom.appendChild(addBtn);
-        dom.appendChild(removeBtn);
 
         return {
             dom,
@@ -872,32 +850,51 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
 
         contentDOM.className = "editor-mosaic-grid";
 
-        const addLeft = createEdgeAddButton("left", "Añadir columna a la izquierda", () => {
-            const pos = getPos();
+        const createGroup = (
+            direction: AdjacentDirection,
+            addTitle: string,
+            removeTitle: string
+        ): { group: HTMLDivElement; removeBtn: HTMLButtonElement } => {
+            const group = document.createElement("div");
 
-            if (pos !== undefined) {
-                addMosaicEmptyEdge(editor, pos, "left");
-            }
-        });
-        const addRight = createEdgeAddButton("right", "Añadir columna a la derecha", () => {
-            const pos = getPos();
+            group.className = `editor-edge-group editor-edge-group-${direction}`;
+            group.setAttribute("contenteditable", "false");
 
-            if (pos !== undefined) {
-                addMosaicEmptyEdge(editor, pos, "right");
-            }
-        });
-        const addBottom = createEdgeAddButton("bottom", "Añadir fila debajo", () => {
-            const pos = getPos();
+            const addBtn = createEdgeActionButton("ibm-add", addTitle, () => {
+                const pos = getPos();
 
-            if (pos !== undefined) {
-                addMosaicEmptyEdge(editor, pos, "bottom");
-            }
-        });
+                if (pos !== undefined) {
+                    addMosaicEmptyEdge(editor, pos, direction);
+                }
+            });
+
+            const removeBtn = createEdgeActionButton("ibm-subtract", removeTitle, () => {
+                const pos = getPos();
+
+                if (pos !== undefined) {
+                    removeMosaicEdge(editor, pos, direction);
+                }
+            });
+            removeBtn.classList.add("editor-edge-btn-remove");
+
+            group.appendChild(addBtn);
+            group.appendChild(removeBtn);
+
+            return { group, removeBtn };
+        };
+
+        const left = createGroup(
+            "left",
+            "Añadir columna a la izquierda",
+            "Quitar columna izquierda"
+        );
+        const right = createGroup("right", "Añadir columna a la derecha", "Quitar columna derecha");
+        const bottom = createGroup("bottom", "Añadir fila debajo", "Quitar última fila");
 
         dom.appendChild(contentDOM);
-        dom.appendChild(addLeft);
-        dom.appendChild(addRight);
-        dom.appendChild(addBottom);
+        dom.appendChild(left.group);
+        dom.appendChild(right.group);
+        dom.appendChild(bottom.group);
 
         const sync = (target: ProseMirrorNode) => {
             currentNode = target;
@@ -906,6 +903,23 @@ export const createMosaicNodeView = (): NodeViewRenderer => {
 
             contentDOM.className = `editor-mosaic-grid template-${tpl}`;
             contentDOM.style.setProperty("--mosaic-cols", String(tpl));
+
+            const canLeft = canRemoveMosaicEdge(target, "left");
+            const canRight = canRemoveMosaicEdge(target, "right");
+            const canBottom = canRemoveMosaicEdge(target, "bottom");
+
+            left.removeBtn.disabled = !canLeft;
+            left.removeBtn.title = canLeft
+                ? "Quitar columna izquierda"
+                : "Vacía la columna izquierda antes de quitarla";
+            right.removeBtn.disabled = !canRight;
+            right.removeBtn.title = canRight
+                ? "Quitar columna derecha"
+                : "Vacía la columna derecha antes de quitarla";
+            bottom.removeBtn.disabled = !canBottom;
+            bottom.removeBtn.title = canBottom
+                ? "Quitar última fila"
+                : "Vacía la última fila antes de quitarla";
         };
 
         sync(node);

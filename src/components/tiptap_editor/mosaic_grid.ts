@@ -391,6 +391,121 @@ export const addMosaicEmptyEdge = (
         .run();
 };
 
+export const canRemoveMosaicEdge = (
+    mosaicNode: ProseMirrorNode,
+    direction: AdjacentDirection
+): boolean => {
+    if (mosaicNode.type.name !== "mosaic") return false;
+
+    const template = clampSpan(mosaicNode.attrs["template"], 2, 24);
+    const children = readMosaicChildren(mosaicNode, template);
+    const placements = layoutMosaic(template, children);
+    const totalRows = placements.reduce((m, p) => Math.max(m, p.row + p.rows), 1);
+
+    if (direction === "left" || direction === "right") {
+        if (template <= 1) return false;
+        const targetCol = direction === "left" ? 0 : template - 1;
+
+        return !placements.some(
+            (p) =>
+                isRealMediaType(children[p.index].json.type) &&
+                p.col <= targetCol &&
+                p.col + p.cols > targetCol
+        );
+    }
+
+    if (totalRows <= 1) return false;
+    const targetRow = totalRows - 1;
+
+    return !placements.some(
+        (p) =>
+            isRealMediaType(children[p.index].json.type) &&
+            p.row <= targetRow &&
+            p.row + p.rows > targetRow
+    );
+};
+
+export const removeMosaicEdge = (
+    editor: Editor,
+    mosaicPos: number,
+    direction: AdjacentDirection
+): void => {
+    const { doc } = editor.state;
+    const mosaicNode = doc.nodeAt(mosaicPos);
+
+    if (!mosaicNode || !canRemoveMosaicEdge(mosaicNode, direction)) return;
+
+    const template = clampSpan(mosaicNode.attrs["template"], 2, 24);
+    const children = readMosaicChildren(mosaicNode, template);
+    const placements = layoutMosaic(template, children);
+    const totalRows = placements.reduce((m, p) => Math.max(m, p.row + p.rows), 1);
+
+    const matrix: Array<Array<MosaicItemEntry | null>> = Array.from({ length: totalRows }, () =>
+        Array.from({ length: template }, () => null)
+    );
+
+    for (const p of placements) {
+        const entry = children[p.index];
+
+        for (let r = p.row; r < p.row + p.rows; r += 1) {
+            for (let c = p.col; c < p.col + p.cols; c += 1) {
+                matrix[r][c] = entry;
+            }
+        }
+    }
+
+    let nextTemplate = template;
+    let nextRows = totalRows;
+
+    if (direction === "left") {
+        for (const row of matrix) {
+            row.shift();
+        }
+        nextTemplate = template - 1;
+    } else if (direction === "right") {
+        for (const row of matrix) {
+            row.pop();
+        }
+        nextTemplate = template - 1;
+    } else {
+        matrix.pop();
+        nextRows = totalRows - 1;
+    }
+
+    const nextChildren = serializeMatrix(matrix, nextRows, nextTemplate);
+
+    if (nextChildren.length === 1 && isRealMediaType(nextChildren[0].json.type)) {
+        const single = nextChildren[0];
+        const standalone: JSONContent = {
+            ...single.json,
+            attrs: {
+                ...(single.json.attrs ?? {}),
+                cols: null,
+                rows: null
+            }
+        };
+
+        editor
+            .chain()
+            .focus()
+            .insertContentAt({ from: mosaicPos, to: mosaicPos + mosaicNode.nodeSize }, standalone)
+            .run();
+        return;
+    }
+
+    const mosaicJson: JSONContent = {
+        type: "mosaic",
+        attrs: { template: nextTemplate },
+        content: nextChildren.map(applySpanAttrs)
+    };
+
+    editor
+        .chain()
+        .focus()
+        .insertContentAt({ from: mosaicPos, to: mosaicPos + mosaicNode.nodeSize }, mosaicJson)
+        .run();
+};
+
 export interface ResizeBounds {
     minCols: number;
     maxCols: number;

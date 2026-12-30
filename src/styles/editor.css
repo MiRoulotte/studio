@@ -229,34 +229,6 @@
     background-color: var(--color-accent) !important;
 }
 
-.editor-nv-grip {
-    display: inline-flex;
-    flex: 0 0 auto;
-    justify-content: center;
-    align-items: center;
-    cursor: grab;
-    background-color: var(--color-muted);
-    width: 2rem;
-    height: 2.25rem;
-    color: var(--color-muted-foreground-variant);
-}
-
-.editor-nv-grip:hover {
-    background-color: var(--color-muted-hover);
-    color: var(--color-foreground);
-}
-
-.editor-nv-grip:active {
-    cursor: grabbing;
-}
-
-.editor-nv-grip i {
-    font-style: normal;
-    font-size: 1rem;
-    line-height: 1;
-    font-family: var(--font-icon);
-}
-
 .editor-image.is-dragging,
 .editor-video.is-dragging {
     opacity: 0.45;
@@ -362,13 +334,19 @@
 }
 
 /* Inner edge-add tabs (standalone media + mosaic container only) */
-.editor-edge-add {
+.editor-edge-add,
+.editor-edge-group {
     display: flex;
     position: absolute;
     justify-content: center;
     align-items: center;
     opacity: 0;
     z-index: 22;
+    transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    pointer-events: none;
+}
+
+.editor-edge-add {
     transition:
         opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
         background-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
@@ -377,7 +355,6 @@
     border: 0;
     background-color: color-mix(in srgb, var(--color-muted) 92%, transparent);
     padding: 0;
-    pointer-events: none;
     color: var(--color-foreground);
 }
 
@@ -385,11 +362,46 @@
     display: none;
 }
 
-.editor-edge-add i {
+.editor-edge-add i,
+.editor-edge-btn i {
     font-style: normal;
     font-size: 1.125rem;
     line-height: 1;
     font-family: var(--font-icon);
+}
+
+.editor-edge-btn {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    transition:
+        background-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    cursor: pointer;
+    border: 0;
+    background-color: color-mix(in srgb, var(--color-muted) 92%, transparent);
+    padding: 0;
+    width: 2rem;
+    height: 2rem;
+    color: var(--color-foreground);
+}
+
+.editor-edge-btn:hover:not(:disabled),
+.editor-edge-btn:focus-visible:not(:disabled) {
+    background-color: var(--color-accent);
+    color: var(--color-accent-foreground);
+}
+
+.editor-edge-btn-remove:hover:not(:disabled),
+.editor-edge-btn-remove:focus-visible:not(:disabled) {
+    background-color: light-dark(var(--color-red-10), var(--color-red-90));
+    color: light-dark(var(--color-red-60), var(--color-red-40));
+}
+
+.editor-edge-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    color: var(--color-muted-foreground-variant);
 }
 
 .editor-edge-left {
@@ -416,16 +428,40 @@
     height: 2rem;
 }
 
+.editor-edge-group-left {
+    top: 50%;
+    left: 0;
+    flex-direction: column;
+    gap: 0;
+    transform: translateY(-50%);
+}
+
+.editor-edge-group-right {
+    top: 50%;
+    right: 0;
+    flex-direction: column;
+    gap: 0;
+    transform: translateY(-50%);
+}
+
+.editor-edge-group-bottom {
+    bottom: 0;
+    left: 50%;
+    flex-direction: row;
+    gap: 0;
+    transform: translateX(-50%);
+}
+
 .editor-image:hover > .editor-media-stage > .editor-edge-add,
 .editor-image.ProseMirror-selectednode > .editor-media-stage > .editor-edge-add,
 .editor-image:focus-within > .editor-media-stage > .editor-edge-add,
 .editor-video:hover > .editor-media-stage > .editor-edge-add,
 .editor-video.ProseMirror-selectednode > .editor-media-stage > .editor-edge-add,
 .editor-video:focus-within > .editor-media-stage > .editor-edge-add,
-.editor-mosaic-wrap:hover > .editor-edge-add,
-.editor-mosaic-wrap.ProseMirror-selectednode > .editor-edge-add,
-.editor-mosaic-wrap:focus-within > .editor-edge-add {
-    opacity: 0.85;
+.editor-mosaic-wrap:hover > .editor-edge-group,
+.editor-mosaic-wrap.ProseMirror-selectednode > .editor-edge-group,
+.editor-mosaic-wrap:focus-within > .editor-edge-group {
+    opacity: 0.9;
     pointer-events: auto;
 }
 
@@ -784,45 +820,6 @@
 .editor-mosaic-slot-add:focus-visible {
     background-color: var(--color-accent);
     color: var(--color-accent-foreground);
-}
-
-.editor-mosaic-slot-remove {
-    display: inline-flex;
-    position: absolute;
-    top: 0;
-    right: 0;
-    justify-content: center;
-    align-items: center;
-    opacity: 0;
-    transition:
-        opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
-        background-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
-        color 150ms cubic-bezier(0.4, 0, 0.2, 1);
-    cursor: pointer;
-    border: 0;
-    background-color: var(--color-muted-hover);
-    padding: 0;
-    width: 2rem;
-    height: 2rem;
-    color: var(--color-foreground-variant);
-}
-
-.editor-mosaic-slot-remove i {
-    font-style: normal;
-    font-size: 1rem;
-    line-height: 1;
-    font-family: var(--font-icon);
-}
-
-.editor-mosaic-slot:hover .editor-mosaic-slot-remove,
-.editor-mosaic-slot:focus-within .editor-mosaic-slot-remove,
-.editor-mosaic-slot.ProseMirror-selectednode .editor-mosaic-slot-remove {
-    opacity: 1;
-}
-
-.editor-mosaic-slot-remove:hover {
-    background-color: light-dark(var(--color-red-10), var(--color-red-90));
-    color: light-dark(var(--color-red-60), var(--color-red-40));
 }
 
 .editor-mosaic-grid > .editor-image,
