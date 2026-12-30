@@ -1,0 +1,67 @@
+<app-page-header title="Viajes" [subtitle]="total() > 0 ? total() + ' viajes en total' : null">
+    <button
+        type="button"
+        (click)="load(page())"
+        [disabled]="loading()"
+        aria-label="Recargar viajes"
+        class="button button-fill-muted">
+        <i class="ibm-renew"></i>
+    </button>
+    <a routerLink="/trips/new" class="button button-fill-primary">
+        <i class="ibm-add"></i>
+        <span>Nuevo viaje</span>
+    </a>
+</app-page-header>
+
+<div class="adaptive-padding flex flex-col gap-4 pb-(--space-view)">
+    <div class="flex flex-wrap gap-0">
+        @for (filter of filters; track filter.value) {
+        <button
+            type="button"
+            (click)="setFilter(filter.value)"
+            class="button h-11 max-h-11 min-h-11 px-4 text-sm"
+            [class.button-fill-primary]="activeFilter() === filter.value"
+            [class.button-fill-muted]="activeFilter() !== filter.value">
+            <span>{{ filter.label }}</span>
+        </button>
+        }
+    </div>
+
+    @if (loading()) {
+    <div class="flex h-64 items-center justify-center">
+        <span class="spinner"></span>
+    </div>
+    } @else if (items().length === 0) {
+    <app-empty-state
+        icon="ibm-notebook"
+        title="No hay viajes"
+        description="Crea tu primer viaje para empezar a organizar etapas y contenido.">
+        <a routerLink="/trips/new" class="button button-fill-primary">
+            <i class="ibm-add"></i>
+            <span>Nuevo viaje</span>
+        </a>
+    </app-empty-state>
+    } @else {
+    <div class="flex flex-col gap-4">
+        @for (trip of items(); track trip.id) {
+        <app-content-preview-row
+            [name]="trip.name"
+            [title]="trip.title"
+            [description]="trip.description"
+            [coverUrl]="trip.cover?.url ?? null"
+            [date]="trip.date"
+            [status]="trip.status"
+            [publicUrl]="trip.url"
+            [meta]="trip.slug"
+            (edit)="editTrip(trip)"
+            (delete)="deleteTrip(trip)" />
+        }
+    </div>
+
+    <app-pagination
+        [page]="page()"
+        [totalPages]="totalPages()"
+        [total]="total()"
+        (pageChange)="load($event)" />
+    }
+</div>

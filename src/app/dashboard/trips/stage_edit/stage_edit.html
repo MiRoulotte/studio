@@ -1,0 +1,186 @@
+<app-page-header
+    [backLink]="['/trips', tripId()]"
+    [title]="headerTitle()"
+    [subtitle]="headerSubtitle()">
+    @if (currentStage(); as stage) { @if (stage.status === "published") {
+    <a
+        [href]="stage.url"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Ver en el blog"
+        aria-label="Ver en el blog"
+        class="button button-fill-muted">
+        <i class="ibm-launch"></i>
+    </a>
+    } }
+    <button
+        type="submit"
+        form="stage-form"
+        [disabled]="loading() || saving() || form.invalid"
+        class="button button-fill-accent">
+        @if (saving()) {
+        <span class="spinner-alt"></span>
+        } @else {
+        <i class="ibm-save"></i>
+        }
+        <span>Guardar</span>
+    </button>
+</app-page-header>
+
+<div class="adaptive-padding flex flex-col gap-6 pb-(--space-view)">
+    @if (loading()) {
+    <div class="flex h-64 items-center justify-center">
+        <span class="spinner"></span>
+    </div>
+    } @else {
+    <div class="bg-muted relative aspect-video max-h-80 w-full overflow-hidden">
+        @if (cover(); as currentCover) {
+        <img
+            [src]="currentCover.url"
+            [alt]="currentCover.alt || 'Portada de la etapa'"
+            class="h-full w-full object-cover" />
+        } @else {
+        <div class="flex h-full w-full flex-col items-center justify-center gap-2">
+            <i class="icon ibm-image text-muted-foreground-variant text-4xl"></i>
+            <span class="text-label text-muted-foreground-variant">Sin portada</span>
+        </div>
+        }
+
+        <div class="absolute right-0 bottom-0 flex flex-row gap-0">
+            <button type="button" (click)="pickerOpen.set(true)" class="button button-fill-primary">
+                <i class="ibm-image"></i>
+                <span>{{ cover() ? "Cambiar portada" : "Elegir portada" }}</span>
+            </button>
+            @if (cover()) {
+            <button
+                type="button"
+                (click)="removeCover()"
+                aria-label="Quitar portada"
+                class="button button-fill-destructive bg-red-10 hover:bg-red-10-hover text-red-60 dark:bg-red-90 dark:hover:bg-red-90-hover dark:text-red-40">
+                <i class="ibm-trash-can"></i>
+            </button>
+            }
+        </div>
+    </div>
+
+    <form
+        id="stage-form"
+        [formGroup]="form"
+        (ngSubmit)="save()"
+        class="flex flex-col gap-5"
+        novalidate>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <label>
+                Nombre
+                <input
+                    type="text"
+                    formControlName="name"
+                    maxlength="120"
+                    placeholder="Ej. Zermatt"
+                    class="input" />
+            </label>
+            <label>
+                Título
+                <input
+                    type="text"
+                    formControlName="title"
+                    maxlength="200"
+                    placeholder="Ej. Bajo el Cervino"
+                    class="input" />
+            </label>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <label data-helper="Opcional. Se genera automáticamente si se deja vacío.">
+                Slug
+                <input
+                    type="text"
+                    formControlName="slug"
+                    maxlength="120"
+                    placeholder="zermatt"
+                    class="input" />
+            </label>
+            <label>
+                Fecha
+                <input
+                    type="date"
+                    formControlName="date"
+                    class="bg-muted hover:bg-muted-hover focus:bg-muted-hover border-b-border hover:border-b-border-hover focus:border-b-primary-hover text-normal text-foreground h-14 w-full border-b px-4 outline-0 transition-colors" />
+            </label>
+            <label>
+                Estado
+                <select
+                    formControlName="status"
+                    class="bg-muted hover:bg-muted-hover focus:bg-muted-hover border-b-border hover:border-b-border-hover focus:border-b-primary-hover text-normal text-foreground h-14 w-full border-b px-4 outline-0 transition-colors">
+                    <option value="draft">Borrador</option>
+                    <option value="published">Publicado</option>
+                    <option value="archived">Archivado</option>
+                </select>
+            </label>
+        </div>
+
+        <label>
+            Descripción
+            <textarea
+                formControlName="description"
+                rows="4"
+                maxlength="1000"
+                placeholder="Breve resumen de la etapa para listados y SEO"
+                class="input"></textarea>
+        </label>
+
+        <label data-helper="Separadas por comas.">
+            Palabras clave
+            <input
+                type="text"
+                formControlName="keywords"
+                placeholder="zermatt, cervino, tren"
+                class="input" />
+        </label>
+
+        <label class="py-2">
+            <input type="checkbox" formControlName="allowComments" class="switch" />
+            <span>Permitir comentarios en esta etapa</span>
+        </label>
+    </form>
+
+    <div class="bg-muted flex flex-col gap-2 p-(--space-view)">
+        <div class="flex items-center gap-2">
+            <i class="icon ibm-folder-details text-muted-foreground-variant"></i>
+            <h2 class="text-headline">Contenido</h2>
+        </div>
+        <p class="text-normal text-foreground-variant">
+            @if (!isNew()) { Esta etapa tiene
+            <strong class="font-semibold">{{ contentCount() }}</strong>
+            {{ contentCount() === 1 ? "bloque guardado" : "bloques guardados" }}. } El editor Tiptap
+            v3 se integrará aquí en el siguiente módulo. Los bloques existentes se conservan
+            intactos al guardar metadatos.
+        </p>
+    </div>
+
+    @if (!isNew()) {
+    <div class="flex justify-end pt-2">
+        <button
+            type="button"
+            [disabled]="deleting()"
+            (click)="deleteStage()"
+            class="button button-fill-destructive bg-red-10 hover:bg-red-10-hover text-red-60 dark:bg-red-90 dark:hover:bg-red-90-hover dark:text-red-40">
+            @if (deleting()) {
+            <span class="spinner-alt"></span>
+            } @else {
+            <i class="ibm-trash-can"></i>
+            }
+            <span>Eliminar etapa</span>
+        </button>
+    </div>
+    } }
+</div>
+
+@if (pickerOpen()) {
+<app-media-picker
+    title="Seleccionar portada de la etapa"
+    allowedType="image"
+    [initialSelectedId]="cover()?.id ?? null"
+    (selectedMedia)="onCoverSelected($event)"
+    (closed)="pickerOpen.set(false)" />
+}
