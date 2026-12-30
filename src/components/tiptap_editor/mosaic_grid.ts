@@ -220,7 +220,26 @@ export const sanitizeContentForExport = (nodes: JSONContent[]): JSONContent[] =>
             continue;
         }
 
-        result.push({ ...node, content: realItems });
+        let template = clampSpan(node.attrs?.["template"], 2, 24);
+        const entries: MosaicItemEntry[] = realItems.map((item) => ({
+            json: item,
+            cols: clampSpan(item.attrs?.["cols"], 1, template),
+            rows: clampSpan(item.attrs?.["rows"], 1, 24)
+        }));
+        const allRowsOne = entries.every((item) => item.rows === 1);
+        const colSum = entries.reduce((acc, item) => acc + item.cols, 0);
+
+        if (allRowsOne && colSum < template) {
+            template = Math.max(1, colSum);
+        }
+
+        const normalized = normalizeMosaicItems(template, entries);
+
+        result.push({
+            ...node,
+            attrs: { ...(node.attrs ?? {}), template: normalized.template },
+            content: normalized.items.map(applySpanAttrs)
+        });
     }
 
     return result;
@@ -236,7 +255,7 @@ export const addStandaloneEmptyEdge = (
 
     if (!target || !isRealMediaType(target.type.name)) return;
 
-    const existingJson = toMediaJson(target, { cols: null, rows: null, aspectRatio: null });
+    const existingJson = toMediaJson(target, { cols: null, rows: null });
     const slotJson: JSONContent = { type: "mosaicSlot" };
     const template = direction === "bottom" ? 1 : 2;
     const content = direction === "left" ? [slotJson, existingJson] : [existingJson, slotJson];
@@ -268,7 +287,7 @@ export const addMosaicEmptyEdge = (
         const child = mosaicNode.child(i);
 
         children.push({
-            json: toMediaJson(child, { aspectRatio: null }),
+            json: toMediaJson(child),
             cols: clampSpan(child.attrs["cols"], 1, template),
             rows: clampSpan(child.attrs["rows"], 1, 24)
         });
@@ -362,7 +381,7 @@ export const resizeMosaicItem = (
         const child = mosaicNode.child(i);
 
         children.push({
-            json: toMediaJson(child, { aspectRatio: null }),
+            json: toMediaJson(child),
             cols: clampSpan(child.attrs["cols"], 1, template),
             rows: clampSpan(child.attrs["rows"], 1, 24)
         });

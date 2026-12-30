@@ -589,19 +589,13 @@ export const MosaicBlock = Node.create({
 
                                 if (child.type.name === "image" || child.type.name === "video") {
                                     const rawCols = child.attrs["cols"];
-                                    const hasRatio = child.attrs["aspectRatio"] !== null;
                                     const colsTooWide =
                                         typeof rawCols === "number" && rawCols > template;
 
-                                    if (hasRatio || colsTooWide) {
+                                    if (colsTooWide) {
                                         const nextAttrs = {
                                             ...child.attrs,
-                                            aspectRatio: null,
-                                            cols: colsTooWide
-                                                ? template === 1
-                                                    ? null
-                                                    : template
-                                                : rawCols
+                                            cols: template === 1 ? null : template
                                         };
 
                                         ops.push(() => {

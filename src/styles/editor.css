@@ -280,6 +280,23 @@
     background-color: var(--color-muted-hover);
 }
 
+.editor-nv-select {
+    flex: 0 0 auto;
+    cursor: pointer;
+    outline: 0;
+    border: 0;
+    background-color: var(--color-muted);
+    padding: 0 0.5rem;
+    height: 2.25rem;
+    color: var(--color-foreground-variant);
+    font-size: 0.75rem;
+}
+
+.editor-nv-select:hover,
+.editor-nv-select:focus {
+    background-color: var(--color-muted-hover);
+}
+
 .editor-nv-btn {
     display: inline-flex;
     justify-content: center;
@@ -301,14 +318,14 @@
     padding-inline: 0.75rem;
 }
 
-/* Outer edge-add zones (standalone media + mosaic container only) */
+/* Inner edge-add tabs (standalone media + mosaic container only) */
 .editor-edge-add {
     display: flex;
     position: absolute;
     justify-content: center;
     align-items: center;
     opacity: 0;
-    z-index: 12;
+    z-index: 22;
     transition:
         opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
         background-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
@@ -333,36 +350,39 @@
 }
 
 .editor-edge-left {
-    top: 0;
-    right: 100%;
-    bottom: 0;
-    width: 1.75rem;
+    top: 50%;
+    left: 0;
+    transform: translateY(-50%);
+    width: 2rem;
+    height: 3.5rem;
 }
 
 .editor-edge-right {
-    top: 0;
-    bottom: 0;
-    left: 100%;
-    width: 1.75rem;
+    top: 50%;
+    right: 0;
+    transform: translateY(-50%);
+    width: 2rem;
+    height: 3.5rem;
 }
 
 .editor-edge-bottom {
-    top: 100%;
-    right: 0;
-    left: 0;
-    height: 1.75rem;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 3.5rem;
+    height: 2rem;
 }
 
-.editor-image:hover > .editor-edge-add,
-.editor-image.ProseMirror-selectednode > .editor-edge-add,
-.editor-image:focus-within > .editor-edge-add,
-.editor-video:hover > .editor-edge-add,
-.editor-video.ProseMirror-selectednode > .editor-edge-add,
-.editor-video:focus-within > .editor-edge-add,
+.editor-image:hover > .editor-media-stage > .editor-edge-add,
+.editor-image.ProseMirror-selectednode > .editor-media-stage > .editor-edge-add,
+.editor-image:focus-within > .editor-media-stage > .editor-edge-add,
+.editor-video:hover > .editor-media-stage > .editor-edge-add,
+.editor-video.ProseMirror-selectednode > .editor-media-stage > .editor-edge-add,
+.editor-video:focus-within > .editor-media-stage > .editor-edge-add,
 .editor-mosaic-wrap:hover > .editor-edge-add,
 .editor-mosaic-wrap.ProseMirror-selectednode > .editor-edge-add,
 .editor-mosaic-wrap:focus-within > .editor-edge-add {
-    opacity: 0.75;
+    opacity: 0.85;
     pointer-events: auto;
 }
 
@@ -476,7 +496,7 @@
 }
 
 .is-resizing .editor-nv-bar,
-.is-resizing > .editor-edge-add {
+.is-resizing .editor-edge-add {
     opacity: 0 !important;
     pointer-events: none !important;
 }
@@ -540,6 +560,7 @@
 }
 
 .tiptap-canvas .editor-image .editor-image-caption {
+    flex-shrink: 0;
     background-color: var(--color-muted);
     padding: 0.5rem 0.75rem;
     color: var(--color-foreground-variant);
@@ -560,8 +581,11 @@
     margin-top: calc(var(--space) * 2);
     margin-bottom: calc(var(--space) * 2);
     background-color: var(--color-muted);
-    aspect-ratio: 16 / 9;
     user-select: none;
+}
+
+.tiptap-canvas .editor-video:not([class*="aspect-ratio-"]) {
+    aspect-ratio: 16 / 9;
 }
 
 .tiptap-canvas .editor-video-thumb {

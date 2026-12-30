@@ -1,6 +1,6 @@
 import type { NodeViewRenderer } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { isSafeMediaUrl } from "./extensions";
+import { ASPECT_RATIOS, isSafeMediaUrl } from "./extensions";
 import {
     addMosaicEmptyEdge,
     addStandaloneEmptyEdge,
@@ -81,6 +81,40 @@ const createEdgeAddButton = (
     });
 
     return btn;
+};
+
+const createAspectSelect = (
+    initialValue: string,
+    onChange: (value: string | null) => void
+): HTMLSelectElement => {
+    const select = document.createElement("select");
+
+    select.className = "editor-nv-select";
+    select.title = "Proporción (móvil / sin mosaico)";
+    select.setAttribute("aria-label", "Proporción (móvil / sin mosaico)");
+
+    const autoOpt = document.createElement("option");
+
+    autoOpt.value = "";
+    autoOpt.textContent = "Auto";
+    select.appendChild(autoOpt);
+
+    for (const ratio of ASPECT_RATIOS) {
+        const opt = document.createElement("option");
+
+        opt.value = ratio;
+        opt.textContent = ratio;
+        select.appendChild(opt);
+    }
+
+    select.value = initialValue;
+    select.addEventListener("mousedown", (e) => e.stopPropagation());
+    select.addEventListener("click", (e) => e.stopPropagation());
+    select.addEventListener("change", () => {
+        onChange(select.value || null);
+    });
+
+    return select;
 };
 
 const applyMediaLayoutClasses = (
@@ -257,6 +291,11 @@ const attachMediaResizeHandles = ({
                 const startWidth = startCols * cellSize + (startCols - 1) * gap;
                 const startHeight = startRows * cellSize + (startRows - 1) * gap;
 
+                const ratioAttr =
+                    typeof node.attrs["aspectRatio"] === "string"
+                        ? node.attrs["aspectRatio"]
+                        : null;
+
                 let previewCols = startCols;
                 let previewRows = startRows;
 
@@ -280,7 +319,7 @@ const attachMediaResizeHandles = ({
                     }
 
                     applyMediaLayoutClasses(dom, baseClass, {
-                        aspectRatio: null,
+                        aspectRatio: ratioAttr,
                         cols: previewCols,
                         rows: previewRows
                     });
@@ -299,7 +338,7 @@ const attachMediaResizeHandles = ({
                         resizeMosaicItem(editor, getPos(), previewCols, previewRows);
                     } else {
                         applyMediaLayoutClasses(dom, baseClass, {
-                            aspectRatio: null,
+                            aspectRatio: ratioAttr,
                             cols: startCols,
                             rows: startRows
                         });
@@ -401,6 +440,10 @@ export const createImageNodeView = (): NodeViewRenderer => {
             updateNodeAttrs(editor, getPos(), { caption: captionInput.value || null });
         });
 
+        const ratioSelect = createAspectSelect("", (val) => {
+            updateNodeAttrs(editor, getPos(), { aspectRatio: val });
+        });
+
         const replaceBtn = createIconButton(
             "ibm-media-library",
             "Cambiar multimedia",
@@ -415,6 +458,7 @@ export const createImageNodeView = (): NodeViewRenderer => {
         );
 
         bar.appendChild(captionInput);
+        bar.appendChild(ratioSelect);
         bar.appendChild(replaceBtn);
         stage.appendChild(bar);
 
@@ -453,19 +497,20 @@ export const createImageNodeView = (): NodeViewRenderer => {
             }
         });
 
+        stage.appendChild(addLeft);
+        stage.appendChild(addRight);
+        stage.appendChild(addBottom);
+
         dom.appendChild(stage);
         dom.appendChild(captionBadge);
-        dom.appendChild(addLeft);
-        dom.appendChild(addRight);
-        dom.appendChild(addBottom);
 
         const sync = (target: ProseMirrorNode) => {
             currentNode = target;
+            const ratio =
+                typeof target.attrs["aspectRatio"] === "string" ? target.attrs["aspectRatio"] : "";
+
             applyMediaLayoutClasses(dom, "editor-image", {
-                aspectRatio:
-                    typeof target.attrs["aspectRatio"] === "string"
-                        ? target.attrs["aspectRatio"]
-                        : null,
+                aspectRatio: ratio || null,
                 cols: typeof target.attrs["cols"] === "number" ? target.attrs["cols"] : null,
                 rows: typeof target.attrs["rows"] === "number" ? target.attrs["rows"] : null
             });
@@ -482,6 +527,9 @@ export const createImageNodeView = (): NodeViewRenderer => {
 
             if (document.activeElement !== captionInput) {
                 captionInput.value = caption;
+            }
+            if (document.activeElement !== ratioSelect) {
+                ratioSelect.value = ratio;
             }
 
             const inMosaic = isInsideMosaic(editor.state.doc, getPos());
@@ -555,6 +603,10 @@ export const createVideoNodeView = (): NodeViewRenderer => {
         bar.className = "editor-nv-bar";
         bar.setAttribute("contenteditable", "false");
 
+        const ratioSelect = createAspectSelect("", (val) => {
+            updateNodeAttrs(editor, getPos(), { aspectRatio: val });
+        });
+
         const spacer = document.createElement("div");
 
         spacer.className = "editor-nv-spacer";
@@ -591,6 +643,7 @@ export const createVideoNodeView = (): NodeViewRenderer => {
             });
         });
 
+        bar.appendChild(ratioSelect);
         bar.appendChild(spacer);
         bar.appendChild(thumbBtn);
         bar.appendChild(editBtn);
@@ -627,18 +680,19 @@ export const createVideoNodeView = (): NodeViewRenderer => {
             }
         });
 
+        stage.appendChild(addLeft);
+        stage.appendChild(addRight);
+        stage.appendChild(addBottom);
+
         dom.appendChild(stage);
-        dom.appendChild(addLeft);
-        dom.appendChild(addRight);
-        dom.appendChild(addBottom);
 
         const sync = (target: ProseMirrorNode) => {
             currentNode = target;
+            const ratio =
+                typeof target.attrs["aspectRatio"] === "string" ? target.attrs["aspectRatio"] : "";
+
             applyMediaLayoutClasses(dom, "editor-video", {
-                aspectRatio:
-                    typeof target.attrs["aspectRatio"] === "string"
-                        ? target.attrs["aspectRatio"]
-                        : null,
+                aspectRatio: ratio || null,
                 cols: typeof target.attrs["cols"] === "number" ? target.attrs["cols"] : null,
                 rows: typeof target.attrs["rows"] === "number" ? target.attrs["rows"] : null
             });
@@ -655,6 +709,10 @@ export const createVideoNodeView = (): NodeViewRenderer => {
             thumbImg.alt = title || "Vídeo";
 
             titleEl.textContent = title || src || "Vídeo";
+
+            if (document.activeElement !== ratioSelect) {
+                ratioSelect.value = ratio;
+            }
 
             const inMosaic = isInsideMosaic(editor.state.doc, getPos());
 
