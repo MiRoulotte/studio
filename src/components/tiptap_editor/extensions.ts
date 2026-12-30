@@ -124,11 +124,7 @@ export const isSafeMediaUrl = (raw: unknown): raw is string => {
 
     const normalized = trimmed.replace(/[\u0000-\u0020\u007F]+/g, "");
 
-    if (
-        normalized.startsWith("/") ||
-        normalized.startsWith("./") ||
-        normalized.startsWith("../")
-    ) {
+    if (normalized.startsWith("/") || normalized.startsWith("./") || normalized.startsWith("../")) {
         return true;
     }
 
@@ -408,7 +404,8 @@ export const MosaicBlock = Node.create({
         return {
             template: {
                 default: 2,
-                parseHTML: (el) => parseSpan((el as HTMLElement).getAttribute("data-template")) ?? 2,
+                parseHTML: (el) =>
+                    parseSpan((el as HTMLElement).getAttribute("data-template")) ?? 2,
                 renderHTML: (attrs) => {
                     const tpl =
                         typeof attrs["template"] === "number" &&
